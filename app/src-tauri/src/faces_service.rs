@@ -349,6 +349,9 @@ struct Service {
     defer_to_cli: Arc<AtomicBool>,
     /// Where the pass over stale stored photos stopped (a path).
     stale_cursor: Mutex<String>,
+    /// The orientation migration: where its pass stopped, and what it has turned so far (photos, faces).
+    rot_cursor: Mutex<String>,
+    rot_turned: (AtomicU64, AtomicU64),
     folders: Arc<Mutex<VecDeque<Requested>>>,
     inflight: Mutex<HashSet<String>>,
     idle_since: Mutex<Option<Instant>>,
@@ -397,6 +400,8 @@ pub fn start(
         stale_pass: stale_pass.clone(),
         defer_to_cli: defer_to_cli.clone(),
         stale_cursor: Mutex::new(String::new()),
+        rot_cursor: Mutex::new(String::new()),
+        rot_turned: (AtomicU64::new(0), AtomicU64::new(0)),
         folders: folders.clone(),
         inflight: Mutex::default(),
         idle_since: Mutex::new(None),
@@ -560,6 +565,11 @@ impl Service {
                     self.dirty.store(true, Ordering::Release);
                 }
             }
+            if self.rot_turned.0.load(Ordering::Acquire) > 0 && idle && self.store.stale_total(&self.model_version()).unwrap_or(1) == 0 {
+                let (kept, lost) = self.store.rescan_counts();
+                eprintln!("faces: orientation fix finished: {} faces turned, named faces found again {kept}, not found again {lost}", self.rot_turned.1.load(Ordering::Acquire));
+                self.rot_turned.0.store(0, Ordering::Release);
+            }
             self.maybe_unload(installed && (enabled || explicit));
             if woken || (last_emit.elapsed() >= Duration::from_secs(2) && (p.running.load(Ordering::Acquire) > 0 || p.count_requested())) {
                 last_emit = Instant::now();
@@ -667,6 +677,10 @@ impl Service {
         }
         let selection = library_selection(&self.runtime);
         let quiet = self.engine.quiet_for();
+        {
+            let requested: Vec<Requested> = self.folders.lock().unwrap().iter().cloned().collect();
+            self.migrate_rotation(job, &NetPolicy::take(&self.runtime, &requested));
+        }
         // photos the store already has that are stale (another model or detection size, or marked by a reprocess), straight
         // from its rows: independent of the scope, the folders asked for and the Catalog. A share nobody allowed is left alone.
         if self.stale_pass.load(Ordering::Acquire) {
@@ -771,6 +785,47 @@ impl Service {
                 self.cursor.store(0, Ordering::Release);
                 return Ok(());
             }
+        }
+    }
+
+    /// Faces of RAW photos scanned before the preview rotation fix are in the unturned frame of the preview: turns them into the
+    /// displayed frame (boxes and landmarks) and marks the photo stale, so the scan finds them again there and its overlap
+    /// matching keeps names, states, covers and answers. A few photos per pass, never a network path that is not allowed.
+    fn migrate_rotation(&self, job: &Job, policy: &NetPolicy) {
+        let after = self.rot_cursor.lock().unwrap().clone();
+        let Ok(batch) = self.store.rotation_pending(&after, 8) else { return };
+        if batch.is_empty() {
+            self.rot_cursor.lock().unwrap().clear();
+            return;
+        }
+        let before = self.rot_turned.0.load(Ordering::Acquire);
+        for path in &batch {
+            if job.cancelled() || self.stop.load(Ordering::Acquire) {
+                return;
+            }
+            *self.rot_cursor.lock().unwrap() = path.clone();
+            let p = Path::new(path);
+            if !is_raw_file(p) {
+                let _ = self.store.mark_rotated(path);
+                continue;
+            }
+            if policy.blocked(p) || !crate::volumes::answering(p) {
+                continue;
+            }
+            match migrate_photo(&self.store, p, &self.runtime.join("faces-crops")) {
+                Ok(Migrated::Turned(n)) => {
+                    self.rot_turned.0.fetch_add(1, Ordering::AcqRel);
+                    self.rot_turned.1.fetch_add(n as u64, Ordering::AcqRel);
+                    self.dirty.store(true, Ordering::Release);
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("faces: orientation fix of {path}: {e}"),
+            }
+        }
+        let (photos, faces) = (self.rot_turned.0.load(Ordering::Acquire), self.rot_turned.1.load(Ordering::Acquire));
+        if photos > before {
+            eprintln!("faces: orientation fix: {faces} faces of {photos} RAW photos turned into the displayed frame so far; the re-scan keeps their names where it finds the faces again");
+            self.wake.store(true, Ordering::Release);
         }
     }
 
@@ -954,6 +1009,45 @@ pub fn detect_and_embed_with(engine: &Tagged, runtime: &Path, root: &Path, arcfa
         });
     }
     Ok((out, total_ms))
+}
+
+fn is_raw_file(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::catalog_meta::is_raw_ext(&e.to_ascii_lowercase()))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Migrated {
+    /// The file cannot be read now (gone, offline): it is tried again later.
+    Later,
+    /// Its faces are in the displayed frame already.
+    Unchanged,
+    /// Its faces were turned into the displayed frame (how many) and the photo is stale.
+    Turned(usize),
+}
+
+/// One RAW photo of the orientation migration: its stored faces are turned by what its old scan of the preview lacked, the cached
+/// pictures of those faces are dropped (they show the old frame) and the photo is marked stale for the re-scan.
+pub fn migrate_photo(store: &FaceStore, path: &Path, crops: &Path) -> Result<Migrated, String> {
+    let name = path.to_str().ok_or("not a text path")?;
+    match analysis_image::missing_turn(path) {
+        None => Ok(Migrated::Later),
+        Some(1) => {
+            store.mark_rotated(name)?;
+            Ok(Migrated::Unchanged)
+        }
+        Some(turn) => {
+            let ids = store.rotate_photo(name, turn)?;
+            if let Ok(read) = std::fs::read_dir(crops) {
+                for e in read.flatten() {
+                    let file = e.file_name().to_string_lossy().into_owned();
+                    if ids.iter().any(|id| file.starts_with(&format!("{id}-"))) {
+                        let _ = std::fs::remove_file(e.path());
+                    }
+                }
+            }
+            Ok(Migrated::Turned(ids.len()))
+        }
+    }
 }
 
 /// A face may start a group when it is big enough to be told apart, sharp enough for the detector to be sure
@@ -1256,6 +1350,48 @@ mod tests {
         let mut q = VecDeque::new();
         assert_eq!(requeue_known(&store, &mut q), 1);
         assert_eq!(load_folders(&store), q, "meta.folders now holds the folders that were scanned");
+    }
+
+    #[test]
+    fn the_migration_turns_raw_photos_only_and_leaves_others_and_unreadable_files_alone() {
+        use crate::catalog_meta_fixtures::{arw_like, Spec};
+        let dir = tempfile::tempdir().unwrap();
+        let crops = dir.path().join("faces-crops");
+        std::fs::create_dir_all(&crops).unwrap();
+        let store = FaceStore::from_connection(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+        let face = |x: f32| crate::faces_store::NewFace { x, y: 0.1, w: 0.1, h: 0.2, score: 0.9, lm: [0.0; 10], frontal: 0.9, roll: 0.0, aligned: true, emb: vec![1.0; 4] };
+        let preview = {
+            let img = image::RgbImage::from_pixel(1600, 1067, image::Rgb([9, 9, 9]));
+            let mut out = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90).encode(img.as_raw(), 1600, 1067, image::ExtendedColorType::Rgb8).unwrap();
+            out
+        };
+        let write = |name: &str, orientation: u16| {
+            let mut file = arw_like(true, &Spec { orientation, w: 6000, h: 4000, gps: false, ..Spec::default() }, 0, 0, 4096);
+            file.extend(&preview);
+            let p = dir.path().join(name);
+            std::fs::write(&p, file).unwrap();
+            p
+        };
+        let (sideways, upright) = (write("a.arw", 6), write("b.arw", 1));
+        let mut ids = Vec::new();
+        for p in [&sideways, &upright] {
+            ids.push(store.put_scan(p.to_str().unwrap(), "fp", "m1", 1024, 683, &[face(0.2)], None).unwrap()[0]);
+        }
+        store.db().unwrap().execute("DELETE FROM rot_done", []).unwrap();
+        std::fs::write(crops.join(format!("{}-96.jpg", ids[0])), b"old picture").unwrap();
+        assert_eq!(migrate_photo(&store, &sideways, &crops).unwrap(), Migrated::Turned(1));
+        assert!(!crops.join(format!("{}-96.jpg", ids[0])).exists(), "the old picture of a turned face is dropped");
+        assert_eq!(migrate_photo(&store, &upright, &crops).unwrap(), Migrated::Unchanged);
+        assert!(!store.is_current(sideways.to_str().unwrap(), "fp", "m1").unwrap() && store.is_current(upright.to_str().unwrap(), "fp", "m1").unwrap(), "only the turned photo is scanned again");
+        assert_eq!(store.rotation_pending("", 10).unwrap().len(), 0);
+        // a file that is not there now is tried again later, and stays pending
+        let gone = dir.path().join("c.arw");
+        store.put_scan(gone.to_str().unwrap(), "fp", "m1", 1024, 683, &[face(0.2)], None).unwrap();
+        store.db().unwrap().execute("DELETE FROM rot_done WHERE path LIKE '%c.arw'", []).unwrap();
+        assert_eq!(migrate_photo(&store, &gone, &crops).unwrap(), Migrated::Later);
+        assert_eq!(store.rotation_pending("", 10).unwrap().len(), 1);
+        assert!(is_raw_file(&sideways) && !is_raw_file(Path::new("/x/a.jpg")));
     }
 
     #[test]

@@ -168,6 +168,9 @@ pub struct FaceStore {
     db: Mutex<Connection>,
     undo: Mutex<Vec<Undo>>,
     path: Option<std::path::PathBuf>,
+    /// Named faces a re-scan found again / did not find again, since this process started (the orientation migration reports them).
+    kept: std::sync::atomic::AtomicU64,
+    lost: std::sync::atomic::AtomicU64,
 }
 
 /// A face as the scan produces it.
@@ -467,7 +470,10 @@ impl FaceStore {
                 db.execute("UPDATE photos SET shot=?2 WHERE path=?1", params![p, shot_key(&p)]).map_err(|e| e.to_string())?;
             }
         }
-        Ok(Self { db: Mutex::new(db), undo: Mutex::new(Vec::new()), path: None })
+        // photos whose faces are in the displayed orientation (every scan since the RAW preview rotation fix writes one;
+        // the rows of earlier scans of RAW files may hold faces of the unturned preview, see `rotate_photo`)
+        db.execute_batch("CREATE TABLE IF NOT EXISTS rot_done (path TEXT PRIMARY KEY) WITHOUT ROWID;").map_err(|e| e.to_string())?;
+        Ok(Self { db: Mutex::new(db), undo: Mutex::new(Vec::new()), path: None, kept: Default::default(), lost: Default::default() })
     }
     pub(crate) fn db(&self) -> Result<std::sync::MutexGuard<'_, Connection>, String> {
         self.db.lock().map_err(|_| "face store lock poisoned".to_string())
@@ -582,6 +588,12 @@ impl FaceStore {
                 taken[k] = true;
             }
         }
+        // how many faces named by the user were found again
+        let named_old = old.iter().filter(|o| o.person.is_some() && o.state == "confirmed").count();
+        let named_kept = old.iter().enumerate().filter(|(k, o)| o.person.is_some() && o.state == "confirmed" && taken[*k]).count();
+        self.kept.fetch_add(named_kept as u64, std::sync::atomic::Ordering::AcqRel);
+        self.lost.fetch_add((named_old - named_kept) as u64, std::sync::atomic::Ordering::AcqRel);
+        tx.execute("INSERT OR IGNORE INTO rot_done(path) VALUES(?1)", [path]).map_err(|e| e.to_string())?;
         let mut ids = Vec::new();
         let mut renamed: HashMap<i64, i64> = HashMap::new();
         for (n, f) in faces.iter().enumerate() {
@@ -720,6 +732,69 @@ impl FaceStore {
                 |r| r.get(0),
             )
             .map_err(|e| e.to_string())
+    }
+
+    /// (found again, not found again): named faces of re-scanned photos since this process started.
+    pub fn rescan_counts(&self) -> (u64, u64) {
+        (self.kept.load(std::sync::atomic::Ordering::Acquire), self.lost.load(std::sync::atomic::Ordering::Acquire))
+    }
+
+    /// Stored photos whose faces may still be in the unturned frame of a RAW preview (scanned before the rotation fix).
+    pub fn rotation_pending(&self, after: &str, limit: u32) -> Result<Vec<String>, String> {
+        let db = self.db()?;
+        let mut q = db
+            .prepare("SELECT path FROM photos WHERE status='done' AND path>?1 AND path NOT IN (SELECT path FROM rot_done) ORDER BY path LIMIT ?2")
+            .map_err(|e| e.to_string())?;
+        let rows = q.query_map(params![after, limit], |r| r.get(0)).map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Records that a photo's faces are in the displayed frame as they are (a JPEG, an upright preview, a preview with its own turn).
+    pub fn mark_rotated(&self, path: &str) -> Result<(), String> {
+        self.db()?.execute("INSERT OR IGNORE INTO rot_done(path) VALUES(?1)", [path]).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// Turns a photo's stored faces into the displayed orientation `turn` (EXIF 2 to 8) that an old scan of its RAW preview
+    /// lacked: boxes and landmarks move with the picture (roll and frontal are worked out again, the picture's size swaps for a
+    /// quarter turn), and the photo is marked stale so the next scan finds its faces in the right frame. The re-scan then
+    /// matches the new faces to these by overlap, which is what keeps names, review states, covers and "not this person"
+    /// answers. Returns the ids of the faces turned.
+    pub fn rotate_photo(&self, path: &str, turn: u8) -> Result<Vec<i64>, String> {
+        use crate::analysis_image::{orient_point, swaps_axes};
+        let mut db = self.db()?;
+        let tx = db.transaction().map_err(|e| e.to_string())?;
+        let (w, h): (i64, i64) = tx
+            .query_row("SELECT width,height FROM photos WHERE path=?1", [path], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+            .map_err(|e| e.to_string())?
+            .ok_or("no such photo")?;
+        let (nw, nh) = if swaps_axes(turn) { (h, w) } else { (w, h) };
+        let rows: Vec<(i64, f32, f32, f32, f32, Vec<u8>)> = {
+            let mut q = tx.prepare("SELECT id,x,y,w,h,lm FROM faces WHERE path=?1").map_err(|e| e.to_string())?;
+            let r = q.query_map([path], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(|e| e.to_string())?;
+            r.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+        };
+        let mut ids = Vec::new();
+        for (id, x, y, bw, bh, lm) in rows {
+            let (a, b) = (orient_point(turn, (x, y)), orient_point(turn, (x + bw, y + bh)));
+            let (nx, ny) = (a.0.min(b.0).max(0.0), a.1.min(b.1).max(0.0));
+            let (nbw, nbh) = ((a.0 - b.0).abs().min(1.0 - nx), (a.1 - b.1).abs().min(1.0 - ny));
+            let old = emb_from(&lm);
+            let mut moved = [0f32; 10];
+            for i in 0..5 {
+                let p = orient_point(turn, (old.get(2 * i).copied().unwrap_or(0.0), old.get(2 * i + 1).copied().unwrap_or(0.0)));
+                moved[2 * i] = p.0;
+                moved[2 * i + 1] = p.1;
+            }
+            let face = crate::faces_detect::Face { x: nx, y: ny, w: nbw, h: nbh, score: 1.0, lm: std::array::from_fn(|i| (moved[2 * i], moved[2 * i + 1])) };
+            let (frontal, roll) = (crate::faces_detect::frontal_score(&face), crate::faces_detect::roll_degrees(&face, nw as u32, nh as u32));
+            tx.execute("UPDATE faces SET x=?2,y=?3,w=?4,h=?5,lm=?6,frontal=?7,roll=?8 WHERE id=?1", params![id, nx, ny, nbw, nbh, emb_blob(&moved), frontal, roll]).map_err(|e| e.to_string())?;
+            ids.push(id);
+        }
+        tx.execute("UPDATE photos SET width=?2,height=?3,fingerprint='' WHERE path=?1", params![path, nw, nh]).map_err(|e| e.to_string())?;
+        tx.execute("INSERT OR IGNORE INTO rot_done(path) VALUES(?1)", [path]).map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(ids)
     }
 
     /// Marks every scanned photo stale (its file fingerprint is cleared), so the scan reads them all again. People,
@@ -2216,6 +2291,71 @@ mod tests {
         restore_into(&old, &live).unwrap();
         assert_eq!(FaceStore::open(&live).unwrap().schema_version().unwrap(), SCHEMA_VERSION);
         assert_eq!(FaceStore::open(&live).unwrap().totals().unwrap().photos, 1);
+    }
+
+    #[test]
+    fn sideways_boxes_of_a_raw_preview_are_turned_and_the_rescan_keeps_the_names() {
+        let s = store();
+        // a 1000 x 600 preview analysed as the sensor wrote it; the displayed picture is turned by EXIF 6 (600 x 1000).
+        // A face that is upright in the displayed picture at x .2, y .5, w .3, h .2 sits at x .5, y .5, w .2, h .3 here.
+        let sideways = |x: f32, y: f32, w: f32, h: f32, e: f32| {
+            let mut f = nf(x, e);
+            (f.x, f.y, f.w, f.h) = (x, y, w, h);
+            // a sideways face: its eyes are one above the other here (the person's right eye lower)
+            f.lm = [x + 0.4 * w, y + 0.9 * h, x + 0.4 * w, y + 0.1 * h, x + 0.7 * w, y + 0.5 * h, x + 0.9 * w, y + 0.8 * h, x + 0.9 * w, y + 0.2 * h];
+            f
+        };
+        let ids = s.put_scan("/d/A.arw", "fp", "m1", 1000, 600, &[sideways(0.5, 0.5, 0.2, 0.3, 1.0), sideways(0.1, 0.1, 0.2, 0.2, 0.4)], None).unwrap();
+        // a scan made before the fix has no mark; this one was made by the fixed code
+        assert!(s.rotation_pending("", 10).unwrap().is_empty());
+        s.db().unwrap().execute("DELETE FROM rot_done", []).unwrap();
+        assert_eq!(s.rotation_pending("", 10).unwrap(), ["/d/A.arw"]);
+        let ann = s.create_person("Ann", &[ids[0], ids[1]]).unwrap();
+        s.set_cover(ann, ids[0]).unwrap();
+        let turned = s.rotate_photo("/d/A.arw", 6).unwrap();
+        assert_eq!(turned.len(), 2);
+        let f = s.face(ids[0]).unwrap().unwrap();
+        assert!((f.x - 0.2).abs() < 1e-5 && (f.y - 0.5).abs() < 1e-5 && (f.w - 0.3).abs() < 1e-5 && (f.h - 0.2).abs() < 1e-5, "{f:?}");
+        assert!(s.rotation_pending("", 10).unwrap().is_empty(), "the photo is done");
+        assert!(!s.is_current("/d/A.arw", "fp", "m1").unwrap(), "and stale, so it is scanned again");
+        // the eye line is horizontal in the displayed frame now: roll and frontal were worked out again
+        let db = s.db().unwrap();
+        let (roll, w, h): (f64, i64, i64) = db.query_row("SELECT f.roll,p.width,p.height FROM faces f JOIN photos p ON p.path=f.path WHERE f.id=?1", [ids[0]], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        drop(db);
+        assert_eq!((w, h), (600, 1000), "a quarter turn swaps the picture's size");
+        assert!(roll < 1.0 || roll > 179.0, "roll {roll}");
+        // the re-scan finds the first face where it now is (a little off) and not the second
+        let mut found = nf(0.21, 0.7);
+        (found.y, found.w, found.h) = (0.49, 0.3, 0.2);
+        let again = s.put_scan("/d/A.arw", "fp", "m1", 600, 1000, &[found], None).unwrap();
+        let f = s.face(again[0]).unwrap().unwrap();
+        assert_eq!((f.person_id, f.state.as_str()), (Some(ann), "confirmed"), "the name stays with the face");
+        let p = s.list_people(false).unwrap().into_iter().find(|p| p.id == ann).unwrap();
+        assert_eq!((p.faces, p.cover_face_id), (1, Some(again[0])), "the cover follows the face; the face not found again is the only loss");
+        assert_eq!(s.rescan_counts(), (1, 1), "one named face found again, one lost");
+        // turning with orientation 1 is a no-op on geometry
+        s.db().unwrap().execute("DELETE FROM rot_done", []).unwrap();
+        let before = s.face(again[0]).unwrap().unwrap();
+        s.rotate_photo("/d/A.arw", 1).unwrap();
+        let after = s.face(again[0]).unwrap().unwrap();
+        assert!([(before.x, after.x), (before.y, after.y), (before.w, after.w), (before.h, after.h)].iter().all(|(a, b)| (a - b).abs() < 1e-5));
+    }
+
+    #[test]
+    fn every_orientation_turns_a_box_like_the_picture() {
+        let s = store();
+        for turn in 2..=8u8 {
+            let path = format!("/d/{turn}.arw");
+            let ids = s.put_scan(&path, "fp", "m1", 1000, 600, &[nf(0.5, 1.0)], None).unwrap();
+            let before = s.face(ids[0]).unwrap().unwrap();
+            s.rotate_photo(&path, turn).unwrap();
+            let after = s.face(ids[0]).unwrap().unwrap();
+            let (a, b) = (crate::analysis_image::orient_point(turn, (before.x, before.y)), crate::analysis_image::orient_point(turn, (before.x + before.w, before.y + before.h)));
+            assert!((after.x - a.0.min(b.0)).abs() < 1e-5 && (after.y - a.1.min(b.1)).abs() < 1e-5, "orientation {turn}");
+            let area = |f: &FaceRow| f.w * f.h;
+            assert!((area(&before) - area(&after)).abs() < 1e-5, "a turn keeps the area");
+            assert_eq!(crate::analysis_image::swaps_axes(turn), (after.w - before.h).abs() < 1e-5 && (after.h - before.w).abs() < 1e-5 && before.w != before.h, "orientation {turn}");
+        }
     }
 
     #[test]

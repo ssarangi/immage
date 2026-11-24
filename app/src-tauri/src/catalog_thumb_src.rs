@@ -203,7 +203,7 @@ pub struct Thumb {
 /// An embedded copy is already upright when the photo says it is rotated a
 /// quarter turn but the copy has the shape of the rotated photo. Some cameras and
 /// phones store their thumbnails that way.
-fn effective_orientation(r: &Render, w: u32, h: u32) -> u8 {
+pub(crate) fn effective_orientation(r: &Render, w: u32, h: u32) -> u8 {
     let o = r.orientation.clamp(1, 8);
     if r.own_pixels || o < 5 || w == h {
         return o;

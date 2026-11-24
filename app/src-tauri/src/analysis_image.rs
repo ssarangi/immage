@@ -157,14 +157,93 @@ pub fn orientation(jpeg: &[u8]) -> u8 {
     find().unwrap_or(1)
 }
 
-fn decode(jpeg: &[u8], edge: u32) -> Result<RgbImage, String> {
+/// The orientation a RAW file's own container asks for and the photo's pixel size as it records it: what its embedded
+/// preview, which carries neither, has to be turned by (see `combined_orientation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Container {
+    pub orientation: u8,
+    pub main: Option<(u32, u32)>,
+}
+
+/// Reads the container's orientation and size from the head of a RAW file (TIFF IFD0 and Exif, the same reading the Catalog uses).
+fn container_of(head: &[u8], file_size: u64, ext: &str) -> Container {
+    use crate::catalog_meta::{extract, Extract};
+    let meta = match extract(head, file_size, ext) {
+        Extract::Done(m) => *m,
+        Extract::NeedMore { partial, .. } => *partial,
+        _ => return Container { orientation: 1, main: None },
+    };
+    Container { orientation: meta.orientation.filter(|o| (1..=8).contains(o)).unwrap_or(1), main: meta.width.zip(meta.height) }
+}
+
+/// How an embedded preview of size `w` x `h` is turned to the displayed orientation. A preview that has its own Exif
+/// orientation is turned by that and by nothing else (the file says how to turn itself). One without it is turned by the
+/// container's, unless it is already upright (a quarter turn is asked for but the preview has the shape of the turned
+/// photo, as the Catalog's thumbnails decide too), so a preview is never turned twice.
+pub fn combined_orientation(jpeg: u8, container: Container, w: u32, h: u32) -> u8 {
+    if jpeg != 1 {
+        return jpeg;
+    }
+    let r = crate::catalog_thumb_src::Render { edge: 0, quality: 0, orientation: container.orientation, main: container.main, own_pixels: false };
+    crate::catalog_thumb_src::effective_orientation(&r, w, h)
+}
+
+/// Where a normalised point (0..1 in both axes) of the picture as the sensor wrote it lands once the picture is turned by
+/// EXIF orientation `o`; the inverse of nothing, the same mapping `catalog_thumb_src::orient` makes of pixels.
+pub fn orient_point(o: u8, p: (f32, f32)) -> (f32, f32) {
+    let (u, v) = p;
+    match o {
+        2 => (1.0 - u, v),
+        3 => (1.0 - u, 1.0 - v),
+        4 => (u, 1.0 - v),
+        5 => (v, u),
+        6 => (1.0 - v, u),
+        7 => (1.0 - v, 1.0 - u),
+        8 => (v, 1.0 - u),
+        _ => (u, v),
+    }
+}
+
+/// Whether orientation `o` swaps the picture's width and height.
+pub fn swaps_axes(o: u8) -> bool {
+    (5..=8).contains(&o)
+}
+
+/// The extra turn an old scan of a RAW file's preview lacks: the preview was analysed as the sensor wrote it (only its own
+/// Exif orientation applied), the displayed picture is turned by `combined_orientation`. Returns 1 when nothing differs
+/// (the preview carries its own orientation, or is already upright), None when the file cannot be read.
+pub fn missing_turn(path: &Path) -> Option<u8> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if !is_raw_name(path) {
+        return None;
+    }
+    let size = std::fs::metadata(path).ok()?.len();
+    let mut head = Vec::new();
+    let mut file = std::fs::File::open(path).ok()?;
+    file.by_ref().take(HEAD).read_to_end(&mut head).ok()?;
+    let (s, e) = largest_embedded_jpeg(&head)?;
+    let (_, w, h) = jpeg_span(&head, s)?;
+    let jpeg = &head[s..e];
+    let own = orientation(jpeg);
+    if own != 1 {
+        return Some(1);
+    }
+    Some(combined_orientation(1, container_of(&head, size, &ext), w, h))
+}
+
+fn decode(jpeg: &[u8], edge: u32, container: Option<Container>) -> Result<RgbImage, String> {
     let mut reader = image::ImageReader::with_format(std::io::Cursor::new(jpeg), image::ImageFormat::Jpeg);
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(1 << 30);
     reader.limits(limits);
     let img = reader.decode().map_err(|e| e.to_string())?;
+    // the turn is decided on the preview's own shape, before it is shrunk
+    let turn = match container {
+        Some(c) => combined_orientation(orientation(jpeg), c, img.width(), img.height()),
+        None => orientation(jpeg),
+    };
     let img = if img.width().max(img.height()) > edge { img.thumbnail(edge, edge) } else { img };
-    Ok(crate::catalog_thumb_src::orient(DynamicImage::from(img), orientation(jpeg)).to_rgb8())
+    Ok(crate::catalog_thumb_src::orient(DynamicImage::from(img), turn).to_rgb8())
 }
 
 fn is_jpeg_name(path: &Path) -> bool {
@@ -193,7 +272,7 @@ pub fn picture_at(path: &Path, edge: u32) -> Option<Picture> {
         }
         let mut bytes = Vec::with_capacity(size as usize);
         file.read_to_end(&mut bytes).ok()?;
-        let rgb = decode(&bytes, edge).ok()?;
+        let rgb = decode(&bytes, edge, None).ok()?;
         return Some(Picture { rgb, source: Source::Jpeg });
     }
     if !is_raw_name(path) {
@@ -203,7 +282,8 @@ pub fn picture_at(path: &Path, edge: u32) -> Option<Picture> {
     file.seek(SeekFrom::Start(0)).ok()?;
     file.take(HEAD).read_to_end(&mut head).ok()?;
     let (s, e) = largest_embedded_jpeg(&head)?;
-    let rgb = decode(&head[s..e], edge).ok()?;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let rgb = decode(&head[s..e], edge, Some(container_of(&head, size, &ext))).ok()?;
     // the preview's own size, before the shrink to EDGE: a shrunk one is at least MIN_EDGE
     if rgb.width().max(rgb.height()) < MIN_EDGE {
         return None;
@@ -325,8 +405,120 @@ mod tests {
         with.extend_from_slice(&base[2..]);
         assert_eq!(orientation(&with), 6);
         assert_eq!(orientation(&base), 1);
-        let img = decode(&with, EDGE).unwrap();
+        let img = decode(&with, EDGE, None).unwrap();
         assert_eq!((img.width(), img.height()), (100, 200), "turned upright");
+    }
+
+    fn marked_preview(w: u32, h: u32) -> Vec<u8> {
+        // a picture whose top-left corner is red, the rest grey, to see which way it was turned
+        let mut img = RgbImage::from_pixel(w, h, image::Rgb([90, 90, 90]));
+        for y in 0..h / 4 {
+            for x in 0..w / 4 {
+                img.put_pixel(x, y, image::Rgb([255, 0, 0]));
+            }
+        }
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95).encode(img.as_raw(), w, h, image::ExtendedColorType::Rgb8).unwrap();
+        out
+    }
+    fn red_corner(img: &RgbImage) -> &'static str {
+        let (w, h) = (img.width(), img.height());
+        let red = |x: u32, y: u32| img.get_pixel(x, y)[0] > 200 && img.get_pixel(x, y)[1] < 60;
+        match (red(2, 2), red(w - 3, 2), red(2, h - 3), red(w - 3, h - 3)) {
+            (true, false, false, false) => "top-left",
+            (false, true, false, false) => "top-right",
+            (false, false, true, false) => "bottom-left",
+            (false, false, false, true) => "bottom-right",
+            _ => "unclear",
+        }
+    }
+
+    #[test]
+    fn the_combined_turn_never_turns_a_preview_twice() {
+        use crate::analysis_image::Container as C;
+        let main_landscape = Some((6000, 4000));
+        for own in 1..=8u8 {
+            for co in 1..=8u8 {
+                for (w, h) in [(1616u32, 1080u32), (1080, 1616), (1080, 1080)] {
+                    let got = combined_orientation(own, C { orientation: co, main: main_landscape }, w, h);
+                    if own != 1 {
+                        assert_eq!(got, own, "a preview with its own orientation is turned by that only");
+                    } else if co < 5 || w == h {
+                        assert_eq!(got, co);
+                    } else if w > h {
+                        // landscape preview of a landscape photo: the container's quarter turn is asked of it
+                        assert_eq!(got, co, "co {co} {w}x{h}");
+                    } else {
+                        // a portrait preview of a landscape photo with a quarter turn asked: already upright
+                        assert_eq!(got, 1, "co {co} {w}x{h}");
+                    }
+                }
+            }
+        }
+        // no size known: the container's orientation is trusted
+        assert_eq!(combined_orientation(1, C { orientation: 6, main: None }, 1616, 1080), 6);
+    }
+
+    #[test]
+    fn orient_point_is_the_same_mapping_as_turning_the_pixels() {
+        // turn a marked picture with the Catalog's own function and follow a corner with orient_point
+        let img = RgbImage::from_fn(60, 40, |x, y| if x < 10 && y < 10 { image::Rgb([255, 0, 0]) } else { image::Rgb([90, 90, 90]) });
+        for o in 1..=8u8 {
+            let turned = crate::catalog_thumb_src::orient(DynamicImage::from(img.clone()), o).to_rgb8();
+            assert_eq!(swaps_axes(o), turned.width() == 40, "orientation {o}");
+            let p = orient_point(o, (5.0 / 60.0, 5.0 / 40.0));
+            let (x, y) = ((p.0 * turned.width() as f32) as u32, (p.1 * turned.height() as f32) as u32);
+            let px = turned.get_pixel(x.min(turned.width() - 1), y.min(turned.height() - 1));
+            assert!(px[0] > 200 && px[1] < 60, "orientation {o}: the corner patch is at ({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn a_raw_preview_without_its_own_orientation_is_turned_by_the_containers() {
+        use crate::catalog_meta_fixtures::{arw_like, Spec};
+        let dir = tempfile::tempdir().unwrap();
+        for (orientation, shape, corner) in [(1u16, (1024u32, 683u32), "top-left"), (3, (1024, 683), "bottom-right"), (6, (683, 1024), "top-right"), (8, (683, 1024), "bottom-left")] {
+            let spec = Spec { orientation, w: 6000, h: 4000, gps: false, ..Spec::default() };
+            let mut file = arw_like(true, &spec, 0, 0, 4096);
+            file.extend(marked_preview(1600, 1067));
+            let p = dir.path().join(format!("o{orientation}.arw"));
+            std::fs::write(&p, &file).unwrap();
+            let pic = picture(&p).unwrap();
+            assert_eq!((pic.rgb.width(), pic.rgb.height()), shape, "orientation {orientation}");
+            assert_eq!(red_corner(&pic.rgb), corner, "orientation {orientation}");
+        }
+    }
+
+    #[test]
+    fn missing_turn_says_what_an_old_scan_of_a_raw_preview_lacked() {
+        use crate::catalog_meta_fixtures::{arw_like, Spec};
+        let dir = tempfile::tempdir().unwrap();
+        let make = |name: &str, orientation: u16, preview: Vec<u8>| {
+            let mut file = arw_like(true, &Spec { orientation, w: 6000, h: 4000, gps: false, ..Spec::default() }, 0, 0, 4096);
+            file.extend(preview);
+            let p = dir.path().join(name);
+            std::fs::write(&p, &file).unwrap();
+            p
+        };
+        assert_eq!(missing_turn(&make("a6.arw", 6, marked_preview(1600, 1067))), Some(6));
+        assert_eq!(missing_turn(&make("a3.arw", 3, marked_preview(1600, 1067))), Some(3));
+        assert_eq!(missing_turn(&make("a1.arw", 1, marked_preview(1600, 1067))), Some(1), "an upright photo needs nothing");
+        // a preview a camera already turned (portrait shape, quarter turn asked): nothing to add
+        assert_eq!(missing_turn(&make("up.arw", 6, marked_preview(1067, 1600))), Some(1));
+        // a preview with its own orientation is turned by that, as it always was
+        let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0".to_vec();
+        exif.extend_from_slice(&[0x12, 0x01, 0x03, 0x00, 0x01, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]);
+        let base = marked_preview(1600, 1067);
+        let mut own = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        own.extend_from_slice(&((exif.len() + 2) as u16).to_be_bytes());
+        own.extend_from_slice(&exif);
+        own.extend_from_slice(&base[2..]);
+        assert_eq!(missing_turn(&make("own.arw", 6, own)), Some(1));
+        // not a RAW file, or no file
+        let j = dir.path().join("a.jpg");
+        std::fs::write(&j, marked_preview(100, 100)).unwrap();
+        assert_eq!(missing_turn(&j), None);
+        assert_eq!(missing_turn(&dir.path().join("none.arw")), None);
     }
 
     #[test]

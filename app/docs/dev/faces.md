@@ -71,6 +71,11 @@ The model's output is the probability of an OPEN eye (polarity confirmed).
 `cargo test opt_in_real_eyes -- --ignored --nocapture` (needs the same variables as `opt_in_real_faces`, plus `IMMAGE_FACES_EYES`)
 prints the eye step's counts and timings only. Notes: notes/faces-p4-backend-notes.md.
 
+## Orientation of RAW previews
+A RAW file's preview is turned to the displayed orientation by the container's own tag (`analysis_image::combined_orientation`,
+the rule the Catalog thumbnails use), so stored boxes match the grid and the lightbox. Stores made before this fix are migrated
+by the service (`faces_service::migrate_photo`, `FaceStore::rotate_photo`) and the affected photos re-scanned with names kept.
+
 ## Network shares
 Faces never reads, stats or lists a path on a network share (judged from the mount table, `volumes::MountSnapshot`)
 unless the user allowed that source (`faces.network_sources`, `faces_network_source`) or asked for that folder with
