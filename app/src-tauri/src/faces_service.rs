@@ -1427,4 +1427,78 @@ mod tests {
         }
         println!("detect sizes: faces at 1024 narrower than 48 px (of the 1024 picture): {small}");
     }
+
+    /// Compares two recognizers on the same faces of a COPY of a faces.sqlite (made by one recognizer): re-embeds every face
+    /// with SFace from its stored box and landmarks, groups both embedding sets over all faces ignoring names, and writes
+    /// face crops, both embeddings and both groupings into IMMAGE_CMP_OUT (for a picture made elsewhere):
+    /// IMMAGE_CMP_DB, IMMAGE_CMP_OUT, IMMAGE_FACES_ROOT, IMMAGE_TEST_ENGINE, IMMAGE_TEST_ORT, [IMMAGE_CMP_ARCFACE=1: the copy holds ArcFace]
+    ///   cargo test opt_in_model_compare -- --ignored --nocapture
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs a copy of a faces.sqlite, the Faces models, the built engine and ONNX Runtime"]
+    fn opt_in_model_compare() {
+        let var = |k: &str| PathBuf::from(std::env::var_os(k).unwrap_or_else(|| panic!("set {k}")));
+        let (db_path, out, root, engine_path, ort) = (var("IMMAGE_CMP_DB"), var("IMMAGE_CMP_OUT"), var("IMMAGE_FACES_ROOT"), var("IMMAGE_TEST_ENGINE"), var("IMMAGE_TEST_ORT"));
+        let temp = tempfile::tempdir().unwrap();
+        let runtime = temp.path().join("runtime");
+        std::fs::create_dir_all(&runtime).unwrap();
+        fm::write_manifests(&root, &[("detector", "immage-yunet"), ("recognizer", "immage-sface")]).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let wrapper = runtime.join("engine-with-test-ort");
+        std::fs::write(&wrapper, format!("#!/bin/sh\nexec '{}' \"$@\" --conf 'plugins/ai/ort_library_path={}'\n", engine_path.display(), ort.display())).unwrap();
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let engine = crate::engine::Engine::spawn(&wrapper, &runtime, &runtime).expect("start the isolated engine");
+        let tagged = engine.tagged();
+        let db = rusqlite::Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        struct Row { id: i64, path: String, x: f32, y: f32, w: f32, h: f32, score: f32, frontal: f32, lm: Vec<f32>, emb: Vec<f32>, person: Option<i64> }
+        let rows: Vec<Row> = db
+            .prepare("SELECT id,path,x,y,w,h,score,frontal,lm,emb,person_id FROM faces WHERE state<>'rejected' ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok(Row { id: r.get(0)?, path: r.get(1)?, x: r.get(2)?, y: r.get(3)?, w: r.get(4)?, h: r.get(5)?, score: r.get(6)?, frontal: r.get(7)?, lm: crate::faces_store::emb_from(&r.get::<_, Vec<u8>>(8)?), emb: crate::faces_store::emb_from(&r.get::<_, Vec<u8>>(9)?), person: r.get(10)? }))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        std::fs::create_dir_all(out.join("crops")).unwrap();
+        let mut sface: Vec<Vec<f32>> = Vec::new();
+        let mut pics: std::collections::HashMap<String, image::RgbImage> = std::collections::HashMap::new();
+        let mut sizes: Vec<f32> = Vec::new();
+        for r in &rows {
+            if !pics.contains_key(&r.path) {
+                let pic = analysis_image::picture_at(Path::new(&r.path), 1024).expect("picture");
+                pics.insert(r.path.clone(), pic.rgb);
+            }
+            let img = &pics[&r.path];
+            let f = det::Face { x: r.x, y: r.y, w: r.w, h: r.h, score: r.score, lm: std::array::from_fn(|i| (r.lm[2 * i], r.lm[2 * i + 1])) };
+            let (tensor, _) = det::embedding_input(img, &f);
+            let (o, _) = fm::run(&tagged, &runtime, &root, Model::Recognizer, &[1, 3, 112, 112], &tensor).expect("sface");
+            let mut e = o[0].data.clone();
+            det::l2_normalise(&mut e);
+            sface.push(e);
+            sizes.push((r.w * img.width() as f32).max(r.h * img.height() as f32));
+            // a 112 px crop around the face for the picture
+            let fr = crate::faces_store::FaceRow { id: r.id, path: r.path.clone(), x: r.x, y: r.y, w: r.w, h: r.h, score: r.score, frontal: r.frontal, person_id: None, state: String::new(), suggested_person: None, suggested_sim: None, cluster_id: None };
+            let (cx, cy, side) = crate::faces_cmds::crop_rect(&fr, img.width(), img.height(), 1.6);
+            let crop = image::imageops::crop_imm(img, cx, cy, side, side).to_image();
+            image::imageops::resize(&crop, 112, 112, image::imageops::FilterType::Lanczos3).save(out.join("crops").join(format!("{}.jpg", r.id))).unwrap();
+        }
+        let group = |embs: &[Vec<f32>], rec: fm::Recognizer| -> Vec<i64> {
+            let unnamed: Vec<Unnamed> = rows.iter().zip(embs).enumerate().map(|(i, (r, e))| Unnamed { id: r.id, emb: e.clone(), skip: vec![], px: sizes[i], score: r.score, frontal: r.frontal }).collect();
+            let (_, groups) = analysis(&[], &unnamed, &fm::thresholds(rec), &Params::default(), &Decisions::default());
+            let mut label = vec![-1i64; rows.len()];
+            for (g, (_, members)) in groups.iter().enumerate() {
+                for m in members {
+                    label[rows.iter().position(|r| r.id == *m).unwrap()] = g as i64;
+                }
+            }
+            label
+        };
+        let arc: Vec<Vec<f32>> = rows.iter().map(|r| r.emb.clone()).collect();
+        let (g_arc, g_sf) = (group(&arc, fm::Recognizer::Arcface), group(&sface, fm::Recognizer::Sface));
+        let meta: Vec<serde_json::Value> = rows.iter().enumerate().map(|(i, r)| serde_json::json!({"id": r.id, "named": r.person.is_some(), "arc_group": g_arc[i], "sface_group": g_sf[i], "px": sizes[i], "score": r.score, "frontal": r.frontal})).collect();
+        std::fs::write(out.join("faces.json"), serde_json::to_string(&meta).unwrap()).unwrap();
+        let bin = |e: &[Vec<f32>]| -> Vec<u8> { e.iter().flatten().flat_map(|v| v.to_le_bytes()).collect() };
+        std::fs::write(out.join("arc.bin"), bin(&arc)).unwrap();
+        std::fs::write(out.join("sface.bin"), bin(&sface)).unwrap();
+        println!("model compare: faces {}, arcface groups {}, sface groups {}", rows.len(), g_arc.iter().max().map_or(0, |m| m + 1), g_sf.iter().max().map_or(0, |m| m + 1));
+    }
 }
