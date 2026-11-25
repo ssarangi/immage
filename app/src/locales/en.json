@@ -5828,6 +5828,7 @@
   "cull.panel.skipped": "{n} photos skipped",
   "cull.panel.empty": "Run Auto Cull on the grid, or choose a past cull above.",
   "cull.panel.keys": "In the preview: P keeps, R rejects and B makes the photo its set's best.",
+  "cull.badge.title": "Auto Cull: {reason}",
   "cull.badge.keep": "Keep",
   "cull.badge.reject": "Reject",
   "cull.badge.best": "Best",

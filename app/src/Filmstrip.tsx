@@ -14,7 +14,7 @@ import { SecondaryClickGuard } from "./secondaryClick";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { t } from "./i18n";
-import { badgeOf } from "./cullModel";
+import { badgeOf, reasonOf } from "./cullModel";
 import { SmoothWheel } from "./smoothWheel";
 import { useDecision } from "./cullStore";
 import { EyeBadge } from "./EyeBadge";
@@ -329,7 +329,7 @@ export const FilmCell = memo(function FilmCell({ entry: i, loader, cell, on, typ
         <span className="thumb-type">{types}{copyName(i)}</span>
       </div>
       <div className="thumb-image"><ThumbCanvas loader={loader} imgid={i.imgid} dogEar={!!i.copy} />
-        {cull && <span className={`cull-badge ${badgeOf(cull)}`}>{{ best: "★", keep: "✓", reject: "✕" }[badgeOf(cull)]} {t(`cull.badge.${badgeOf(cull)}`)}
+        {cull && <span className={`cull-badge ${badgeOf(cull)}`} title={t("cull.badge.title", { reason: t(`cull.reason.${reasonOf(cull)}`) })}>{{ best: "★", keep: "✓", reject: "✕" }[badgeOf(cull)]} {t(`cull.badge.${badgeOf(cull)}`)}
           {cull.group !== null && <span className="cull-badge-set"> · {t("cull.badge.set", { n: cull.group })}</span>}</span>}
         {!isRemote(i) && <EyeBadge path={i.path} />}
       </div>

@@ -5828,6 +5828,7 @@
   "cull.panel.skipped": "{n} photos ignorées",
   "cull.panel.empty": "Lancez le tri automatique dans la grille, ou choisissez un tri passé ci-dessus.",
   "cull.panel.keys": "Dans l'aperçu : P garde, R rejette et B fait de la photo la meilleure de son groupe.",
+  "cull.badge.title": "Tri automatique : {reason}",
   "cull.badge.keep": "Garder",
   "cull.badge.reject": "Rejeter",
   "cull.badge.best": "Meilleure",
