@@ -9,6 +9,7 @@
 // focused source shows its IndexCard in a footer under the tree.
 // Presentational: App gives it the store's state and the actions.
 import { useMemo, useState } from "react";
+import { ChartColumn } from "lucide-react";
 import { FILE_MANAGER } from "./ExportDialog";
 import { useMenuClose } from "./FileMenu";
 import { FolderTreeView } from "./FolderTreeView";
@@ -198,6 +199,8 @@ export function CatalogCard({ open, onToggle, loaded, error, sources, jobs, ende
            role="button" tabIndex={0} aria-expanded={open} onKeyDown={(e) => headerKey(e, onToggle)}>
         <span>{t("catalog.title")}</span>
         <SectionStatus {...(open ? { kind: "idle", fraction: null, text: "", mid: null, short: null, label: "", warn: null } : catalogHeaderStatus(sources, jobs))} />
+        <button className="cat-stats" title={t("catalog.statsLinkTip")} aria-label={t("catalog.statsLinkTip")} disabled={sources.length === 0}
+                onClick={(e) => { e.stopPropagation(); actions.stats(); }}><ChartColumn size={15} strokeWidth={1.9} /></button>
         <button className="cat-add" title={t("catalog.add")} aria-label={t("catalog.add")} onClick={(e) => { e.stopPropagation(); actions.add(); }}>+</button>
         {pin}
         <svg className={`chevron${open ? " open" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -218,7 +221,6 @@ export function CatalogCard({ open, onToggle, loaded, error, sources, jobs, ende
                 onOpen={openRow} onToggle={(r, on) => tree.onToggle(r.key, on)}
                 onMenu={(r, x, y) => { onFocus(r.data.sourceId); setMenu({ x, y, row: r as CatalogRow }); }} />
               <button className="folder add" onClick={actions.add}><span>{t("catalog.addFolder")}</span></button>
-              <button className="folder add" onClick={actions.stats} title={t("catalog.statsLinkTip")}><span>{t("catalog.statsLink")}</span></button>
             </>
           )}
           {error && <p role="alert" className="cat-error">{t("catalog.error", { why: error })}</p>}

@@ -106,7 +106,7 @@ row to open that person in People. The counts are the whole library's; the filte
 
 The **Catalog** tab, the last one, is a page of its own about the [Catalog](catalog.md):
 how many photos it holds, what is in it and how far each analysis has got. It is
-also opened by **Statistics** at the bottom of the Library's Catalog card. The
+also opened by the chart icon left of **+** in the Library's Catalog card. The
 Scope, Top images and Label controls and the filter bar do not apply to it, and
 **Open in grid** is not offered; it says so in a line at the top.
 

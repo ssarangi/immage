@@ -13,9 +13,9 @@ Improvements
   size, Auto Cull verdict and RAW+JPEG pair. The size comes from the catalog, and a
   file on a network share or an offline drive is never opened for it. It never covers the photo or blocks a click, and I shows or hides it in
   the grid. Turn it off or set the delay under Preferences > General > Library.
-- **Stack RAW+JPEG pairs:** a stacked-layers button in the bottom toolbar, beside the
-  Loupe, turns pair stacking on and off without opening Preferences. It is the
-  same setting as in Preferences, keeps your selection (a selected JPEG that
+- **Stack RAW+JPEG pairs:** a labelled **RAW+JPG** switch in the bottom toolbar,
+  apart from the view buttons and reading On or Off, turns pair stacking on and off
+  without opening Preferences. It is the same setting as in Preferences, keeps your selection (a selected JPEG that
   stacks behind its raw selects the raw), and moves into the **…** menu in a
   narrow window.
 - **Faces (engine and AI models):** a new optional **Faces** model (YuNet detector and
@@ -324,8 +324,8 @@ Improvements
   an Auto-keywords keyword now removes it from that photo only and it is not
   added there again, and for 5 seconds the group's header offers **Undo**
   (also after **Remove all from this photo**) to put it back.
-- **Catalog statistics:** a **Catalog** tab in Statistics (also **Statistics** at the
-  bottom of the Library's Catalog card) shows what the Catalog holds: photos, sources
+- **Catalog statistics:** a **Catalog** tab in Statistics (also the chart icon left of **+** in the
+  Library's Catalog card) shows what the Catalog holds: photos, sources
   online and offline, the last scan and the database size, a chart of capture dates
   by year or month, and how far Metadata, Thumbnails, Faces, Auto-keywords and Search
   have got, as bars with a pattern and a count for done, pending, not scanned,

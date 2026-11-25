@@ -7,7 +7,7 @@ import { BanIcon, FilterIcon, MagnifierIcon, PanelIcon, ResetIcon, SlidersIcon, 
 import { effectiveFilter, clearAll, findCount, serverPickers, setStars, withFilter, type FindState } from "./findModel";
 import { LABEL_COLORS } from "./library";
 import { Layout, PanelKey } from "./layoutPrefs";
-import { ChevronDown, Layers2 } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { keys } from "./keys";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LabelsMenu, MoreFiltersMenu, OverflowMenu, StarsMenu } from "./ToolbarMenus";
@@ -208,9 +208,11 @@ export function Toolbar({ find, immichAvailable, onFind, findOpen, onToggleFind,
                 onClick={() => { if (grid) window.dispatchEvent(new CustomEvent("grid-culling-open", { detail: {} })); }}><MagnifierIcon /></button>
   );
   const stackToggle = (
-        <button className={`tool stack-pairs${stackPairs ? " on" : ""}`} aria-label={t("library.toolbar.stackPairs")}
+        <button className={`tool stack-pairs${stackPairs ? " on" : ""}`} role="switch" aria-checked={stackPairs} aria-label={t("library.toolbar.stackPairs")}
                 title={t(stackPairs ? "library.toolbar.stackPairsOn" : "library.toolbar.stackPairsOff")}
-                aria-pressed={stackPairs} onClick={() => onStackPairs(!stackPairs)}><Layers2 size={17} strokeWidth={1.8} /></button>
+                onClick={() => onStackPairs(!stackPairs)}>
+          <span>{t("library.toolbar.stackLabel")}</span><span className="sw" aria-hidden /><span className="state" aria-hidden>{t(stackPairs ? "library.toolbar.stackOn" : "library.toolbar.stackOff")}</span>
+        </button>
   );
   const leftToggle = (
         <button className={`tool panel-left${layout.left ? " on" : ""}`} title={t("library.toolbar.libraryPanel")} aria-label={t("library.toolbar.libraryPanel")}
@@ -304,9 +306,10 @@ export function Toolbar({ find, immichAvailable, onFind, findOpen, onToggleFind,
       <span className="sep" role="separator" aria-orientation="vertical" />
       {/* what the grid's photos are looked at and judged with. Laid out in Edit too, switched off, so the
           bar does not change when the view does */}
+      <div className="tool-group stack">{stackToggle}</div>
+      <span className="sep" role="separator" aria-orientation="vertical" />
       <div className="tool-group review">
         {loupe}
-        {stackToggle}
         {/* an action that opens a dialog, so a pill with an ellipsis: it is the Cull panel's review once a plan exists.
             Both labels are laid out, one hidden, so the pill keeps its width through the change */}
         <button className={`tool pill cull-open${review ? " review" : ""}${view === "scenes" ? " scenes" : ""}`}

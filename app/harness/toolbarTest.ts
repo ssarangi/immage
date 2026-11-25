@@ -119,7 +119,7 @@ export async function runToolbarTest(h: H) {
   const stack = bar.querySelector<HTMLElement>(".stack-pairs");
   if (!stack || !items().includes(stack)) fail.push("the stack switch is not a control in the bar");
   else if (!/RAW\+JPEG/.test(accessibleName(stack))) fail.push(`stack switch name: ${accessibleName(stack)}`);
-  else if (stack.getAttribute("aria-pressed") !== "true" || !stack.classList.contains("on")) fail.push("the stack switch is not pressed and on");
+  else if (stack.getAttribute("aria-checked") !== "true" || !stack.classList.contains("on")) fail.push("the stack switch is not pressed and on");
   const swatches = [...bar.querySelectorAll<HTMLElement>(".swatch")].map(accessibleName);
   if (new Set(swatches).size !== swatches.length) fail.push(`label swatches share names: ${swatches.join(", ")}`);
   const first = items()[0]; first.focus();
@@ -153,7 +153,7 @@ export async function runToolbarTest(h: H) {
     ov.click(); await frames();
     const inMenu = document.querySelector<HTMLElement>(".toolbar-menu .stack-pairs");
     if (!inMenu) fail.push("the stack switch is not in the overflow menu at 700px");
-    else if (inMenu.getAttribute("aria-pressed") !== "true") fail.push("the stack switch in the overflow menu is not pressed");
+    else if (inMenu.getAttribute("aria-checked") !== "true") fail.push("the stack switch in the overflow menu is not pressed");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await frames();
   }
   out.items = items().length; out.dir = dir;

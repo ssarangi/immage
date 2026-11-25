@@ -49,7 +49,7 @@ and shows its indexing progress when folded.
   trees, like this one, with photo counts and a state symbol, and shows the
   first-index progress. A folder open from either tree is marked in the other
   with a small dot. It does not replace Folders: see [Catalog](catalog.md).
-  **Statistics** under the tree opens the [Catalog's statistics](statistics.md#catalog).
+  the chart icon left of **+** in the Catalog header opens the [Catalog's statistics](statistics.md#catalog).
 - Hover a folder and click **×** to take it off the list, whether it is
   one you added or a subfolder inside one. A subfolder taken off the list
   is left out of **Include subfolders** too. Its files stay where they
@@ -964,9 +964,8 @@ rejected key or request stops with Gemini's message.
 ## RAW+JPEG pairs
 
 Turn on **Stack RAW+JPEG pairs as one photo** in **Preferences › General**,
-or with the stacked-layers button in the bottom toolbar beside the Loupe
-(pressed means stacked; it is the same setting, so each follows the other
-at once), to show a raw and the JPEG, HEIF or OM System .ORI of the same name as a
+or with the **RAW+JPG** switch in the bottom toolbar (it reads On or Off;
+it is the same setting, so each follows the other at once), to show a raw and the JPEG, HEIF or OM System .ORI of the same name as a
 single photo. Its thumbnail reads, for example, **ARW+JPG**. A rating,
 reject or delete takes them all.
 
