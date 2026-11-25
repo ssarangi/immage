@@ -3678,8 +3678,11 @@ html[data-scheme="light"] .strip-slot.grid::before { background: color-mix(in sr
 .faces-switch span { flex: 1 1 auto; }
 .faces-status { flex: none; height: 18px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .faces-head-note { margin-inline-start: auto; margin-inline-end: 8px; color: var(--text-2); font-weight: 400; font-size: var(--fs-small); }
-/* the People card is the sixth card of the column: a lower floor than the others, so all six still fit a 1600x1000 window */
-.left .panel.faces-panel:has(> .faces-body) { min-height: 56px; }
+/* the People card is the sixth card of the column: a lower floor than Keywording, but enough for its chips row, switch and status line */
+.left .panel.faces-panel:has(> .faces-body) { min-height: 148px; }
+/* only the chips scroll; the switch and the status line stay in the card with their bottom padding */
+.left .panel.faces-panel > .faces-body { overflow: hidden; }
+.faces-body > .faces-chips { min-height: 36px; }
 
 /* Preferences > Faces: every row has the height it keeps when its numbers arrive */
 .faces-line { margin: 0; min-height: 18px; padding: 0 2px 6px; color: var(--text-2); font-size: var(--fs-small); line-height: 18px; }
