@@ -6309,7 +6309,7 @@ export default function App() {
       if (e.shiftKey && (e.key === "S" || e.key === "s") && gridRef.current && !croppingRef.current) { run("scenes"); return; }
       // Shift+P: People, the faces in the photos, from any view
       if (e.shiftKey && (e.key === "P" || e.key === "p") && !croppingRef.current) { run("people"); return; }
-      if (e.key === "Escape" && gridRef.current) { if (peopleState().on) setPeopleOn(false); else if (scenesState().on) setScenesOn(false); else setGrid(false); return; }
+      if (e.key === "Escape" && gridRef.current) { if (peopleState().on) setPeopleOn(false); else if (scenesState().on) setScenesOn(false); return; }
       if (e.key === "\\" && !croppingRef.current) { setBaModeRef.current("off"); setBefore(!beforeRef.current); return; }
       if ((e.key === "y" || e.key === "Y") && !croppingRef.current) { run("before-after"); return; }
       if ((e.key === "c" || e.key === "C") && !croppingRef.current) { run("compare"); return; }
@@ -6347,6 +6347,8 @@ export default function App() {
           return;
         }
       }
+      // Escape in the editor goes back to the grid, after every tool above has had its Escape
+      if (e.key === "Escape" && !gridRef.current && !croppingRef.current) { run("grid"); return; }
       if (e.shiftKey && (e.key === "j" || e.key === "J")) { pickToolRef.current("color"); return; }
       // H steps the scope as its corner menu lists them, ⇧H back
       if ((e.key === "h" || e.key === "H") && !cmd(e) && !e.altKey && session.current) {

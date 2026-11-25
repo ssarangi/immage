@@ -599,8 +599,7 @@ when you switch back to a search that uses them.
 Find is part of the grid. It fills the right-hand panel, titled **Find** like
 the other panels (with auto-hide on, the pin is at the end of the title row). It
 cannot be moved or undocked and has no close button, and Esc does not close it.
-Esc in its search box leaves the box; Esc again leaves the grid, as it does
-anywhere else.
+Esc in its search box leaves the box.
 
 The toolbar's **Find** button goes to the grid from any view, shows the panel if
 it was hidden (or slid away by auto-hide) and puts the cursor in the search box.

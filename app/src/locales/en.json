@@ -4657,7 +4657,7 @@
   "dialogs.shortcuts.photos.entry4": "Reject",
   "dialogs.shortcuts.photos.entry5": "In the filmstrip: add a photo to the selection, or take it out",
   "dialogs.shortcuts.photos.entry6": "In the filmstrip: select the run from the open photo",
-  "dialogs.shortcuts.photos.entry7": "Grid view of the folder (G or Esc goes back)",
+  "dialogs.shortcuts.photos.entry7": "Grid view of the folder (G toggles it; Esc in the editor goes back to it)",
   "dialogs.shortcuts.photos.entry8": "In grid view: larger or smaller thumbnails",
   "dialogs.shortcuts.photos.entry9": "In grid view: resize the thumbnails smoothly",
   "dialogs.shortcuts.group.adjustments": "Adjustments",
