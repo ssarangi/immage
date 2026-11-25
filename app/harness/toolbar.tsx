@@ -12,6 +12,7 @@
 //   filter 1 shows an active filter; find 1 opens Find
 //   nat=1  lets the bar take its natural width (to measure a stage of the narrow layout)
 //   test=1 runs the checks of toolbarTest.ts and writes JSON into #bar-report
+//   stack  1 shows the RAW+JPEG stack switch pressed, 0 unpressed (default 1); the test toggles it
 //   break=1 adds a style that moves things (the checks must fail)
 //   report=1 measures the bar and writes JSON into #bar-report
 import "./tauriShim";
@@ -42,9 +43,9 @@ if (q.get("break") === "1") {   // a deliberately bad style: the checks must cat
 }
 if (q.get("nat") === "1") { const st = document.createElement("style"); st.textContent = ".toolbar { width: max-content !important; }"; document.head.append(st); }
 
-export type Cfg = { view: "edit" | "grid" | "scenes"; cull: "none" | "pending"; filter: boolean; find: boolean };
+export type Cfg = { view: "edit" | "grid" | "scenes"; cull: "none" | "pending"; filter: boolean; find: boolean; stack: boolean };
 const cfg0: Cfg = { view: (q.get("view") as Cfg["view"]) ?? "grid", cull: q.get("cull") === "pending" ? "pending" : "none",
-  filter: q.get("filter") === "1", find: q.get("find") === "1" };
+  filter: q.get("filter") === "1", find: q.get("find") === "1", stack: q.get("stack") !== "0" };
 const noop = () => {};
 
 function Harness() {
@@ -74,7 +75,7 @@ function Harness() {
             </div></div>
           </div>
         </div>
-        <Toolbar find={find} immichAvailable={false} onFind={noop} findOpen={cfg.find} rightPanel={grid ? "find" : "right"} onToggleFind={noop}
+        <Toolbar stackPairs={cfg.stack} onStackPairs={(on) => setCfg((c) => ({ ...c, stack: on }))} find={find} immichAvailable={false} onFind={noop} findOpen={cfg.find} rightPanel={grid ? "find" : "right"} onToggleFind={noop}
                  savedMenu={(b) => b} layout={DEFAULT_LAYOUT} ref={bar} pin={<button className="tool pin" title="Pin"><PinIcon on={false} /></button>}
                  viewTools={<>
                    <button className="tool" title="Undo"><UndoIcon /></button><button className="tool" title="Redo"><UndoIcon redo /></button>

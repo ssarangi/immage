@@ -176,6 +176,18 @@ export function pairPartners(images: ImageEntry[]): Map<number, ImageEntry[]> {
   return out;
 }
 
+// stacking pairs on hides each companion behind its raw: a selected companion
+// is selected as its raw instead (a raw the filters leave out hides nothing,
+// so its companions stay). Stacking off keeps the selection as it is
+export function stackedSelection(selection: Set<number>, partners: Map<number, ImageEntry[]>, passes: (imgid: number) => boolean = () => true): Set<number> {
+  const out = new Set(selection);
+  for (const [raw, companions] of partners) {
+    if (!passes(raw)) continue;
+    for (const c of companions) if (out.delete(c.imgid)) out.add(raw);
+  }
+  return out;
+}
+
 const SUBFOLDERS_KEY = "immage.includeSubfolders";
 export function loadIncludeSubfolders(): boolean {
   try { return settings.get(SUBFOLDERS_KEY) === "1"; } catch { return false; }

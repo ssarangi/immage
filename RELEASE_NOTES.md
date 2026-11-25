@@ -7,6 +7,11 @@ what Immage's update banner shows under Release Notes.
 
 Improvements
 
+- **Stack RAW+JPEG pairs:** a stacked-layers button in the bottom toolbar, beside the
+  Loupe, turns pair stacking on and off without opening Preferences. It is the
+  same setting as in Preferences, keeps your selection (a selected JPEG that
+  stacks behind its raw selects the raw), and moves into the **…** menu in a
+  narrow window.
 - **Faces (engine and AI models):** a new optional **Faces** model (YuNet detector and
   SFace recognizer, about 39 MB) under Preferences > AI models can find the faces in
   your photos on this computer and group the ones that look alike. It is off until

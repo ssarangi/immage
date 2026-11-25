@@ -944,10 +944,19 @@ rejected key or request stops with Gemini's message.
 
 ## RAW+JPEG pairs
 
-Turn on **Stack RAW+JPEG pairs as one photo** in **Preferences › General**
-to show a raw and the JPEG, HEIF or OM System .ORI of the same name as a
+Turn on **Stack RAW+JPEG pairs as one photo** in **Preferences › General**,
+or with the stacked-layers button in the bottom toolbar beside the Loupe
+(pressed means stacked; it is the same setting, so each follows the other
+at once), to show a raw and the JPEG, HEIF or OM System .ORI of the same name as a
 single photo. Its thumbnail reads, for example, **ARW+JPG**. A rating,
 reject or delete takes them all.
+
+The button works in every view. Turning stacking on swaps a selected JPEG
+that is now hidden for its raw in the selection, and the photo open in the
+editor stays open. Turning it off keeps the selection as it is: the raw
+stays selected and its JPEG reappears unselected. The selection is never
+cleared. In a narrow window the button moves into the toolbar's **…** menu
+with the Loupe.
 
 ## Virtual copies
 

@@ -67,13 +67,13 @@ export async function runToolbarTest(h: H) {
     }
   }
   out.geometry = geo.length;
-  h.width(1280); h.set({ view: "grid", cull: "none", filter: false, find: false }); await frames();
+  h.width(1280); h.set({ view: "grid", cull: "none", filter: false, find: false, stack: true }); await frames();
 
   // 2. nothing moves when the state changes
   let compared = 0, worst = 0;
-  const steps: Record<string, unknown>[] = [{ view: "edit" }, { view: "scenes" }, { view: "grid" }, { cull: "pending" }, { filter: true }, { find: true }, { cull: "none" }, { filter: false }, { find: false }];
+  const steps: Record<string, unknown>[] = [{ view: "edit" }, { view: "scenes" }, { view: "grid" }, { cull: "pending" }, { filter: true }, { find: true }, { cull: "none" }, { filter: false }, { find: false }, { stack: false }, { stack: true }];
   for (const w of [1600, 1280, 1000, 800]) {
-    h.width(w); h.set({ view: "grid", cull: "none", filter: false, find: false }); await frames();
+    h.width(w); h.set({ view: "grid", cull: "none", filter: false, find: false, stack: true }); await frames();
     for (const step of steps) {
       const a = snapshot();
       po.takeRecords();
@@ -96,7 +96,7 @@ export async function runToolbarTest(h: H) {
     }
   }
   out.compared = compared; out.worst = worst;
-  h.width(1280); h.set({ view: "grid", cull: "none", filter: false, find: false }); await frames();
+  h.width(1280); h.set({ view: "grid", cull: "none", filter: false, find: false, stack: true }); await frames();
   out.layoutShift = shifts; out.shiftSources = shiftSeen.slice(0, 6);
   if (shifts !== 0) fail.push(`layout-shift ${shifts}`);
 
@@ -116,6 +116,10 @@ export async function runToolbarTest(h: H) {
   if (stops.length !== 1) fail.push(`${stops.length} tab stops in the bar`);
   const nameless = items().filter((e) => !accessibleName(e));
   if (nameless.length) fail.push(`${nameless.length} buttons without a name`);
+  const stack = bar.querySelector<HTMLElement>(".stack-pairs");
+  if (!stack || !items().includes(stack)) fail.push("the stack switch is not a control in the bar");
+  else if (!/RAW\+JPEG/.test(accessibleName(stack))) fail.push(`stack switch name: ${accessibleName(stack)}`);
+  else if (stack.getAttribute("aria-pressed") !== "true" || !stack.classList.contains("on")) fail.push("the stack switch is not pressed and on");
   const swatches = [...bar.querySelectorAll<HTMLElement>(".swatch")].map(accessibleName);
   if (new Set(swatches).size !== swatches.length) fail.push(`label swatches share names: ${swatches.join(", ")}`);
   const first = items()[0]; first.focus();
@@ -139,6 +143,18 @@ export async function runToolbarTest(h: H) {
     if (n < want) fail.push(`${sel} menu holds ${n} buttons, want ${want}`);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await frames();
     if (document.querySelector(".toolbar-menu")) fail.push(`${sel} menu stays after Escape`);
+  }
+  // the stack switch collapses into the overflow menu with the loupe, pressed state kept
+  h.width(700); await frames();
+  if (document.querySelector<HTMLElement>(".toolbar .stack-pairs")?.getClientRects().length) fail.push("the stack switch is not hidden at 700px");
+  const ov = document.querySelector<HTMLElement>(".toolbar .overflow > button");
+  if (!ov || !ov.getClientRects().length) fail.push(".overflow is not shown at 700px");
+  else {
+    ov.click(); await frames();
+    const inMenu = document.querySelector<HTMLElement>(".toolbar-menu .stack-pairs");
+    if (!inMenu) fail.push("the stack switch is not in the overflow menu at 700px");
+    else if (inMenu.getAttribute("aria-pressed") !== "true") fail.push("the stack switch in the overflow menu is not pressed");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await frames();
   }
   out.items = items().length; out.dir = dir;
   out.ok = fail.length === 0;

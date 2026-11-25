@@ -7,7 +7,7 @@ import { BanIcon, FilterIcon, MagnifierIcon, PanelIcon, ResetIcon, SlidersIcon, 
 import { effectiveFilter, clearAll, findCount, serverPickers, setStars, withFilter, type FindState } from "./findModel";
 import { LABEL_COLORS } from "./library";
 import { Layout, PanelKey } from "./layoutPrefs";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Layers2 } from "lucide-react";
 import { keys } from "./keys";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LabelsMenu, MoreFiltersMenu, OverflowMenu, StarsMenu } from "./ToolbarMenus";
@@ -104,7 +104,9 @@ export function GridZoomBar({ size, min, max, standard, onSize }: {
 // the bar under the filmstrip: rate and reject the open image, filter the
 // folder, and show or hide the side panels and the filmstrip
 export function Toolbar({ find, immichAvailable, onFind, findOpen, onToggleFind, onFindMenu, savedMenu,
-                   layout, zoomBar, viewTools, onLayout, ref, pin, view, review, onReview, rightPanel }: {
+                   layout, zoomBar, viewTools, onLayout, ref, pin, view, review, onReview, rightPanel, stackPairs, onStackPairs }: {
+  stackPairs: boolean;                      // a raw's JPEG or HEIF companions stack behind it (the setting Preferences also shows)
+  onStackPairs: (on: boolean) => void;
   ref: React.RefObject<HTMLDivElement | null>;
   viewTools: React.ReactNode;               // undo, redo, before/after, compare
   view: ViewMode;                           // the current view (switched by the tabs in the top strip): the Loupe and Auto Cull act in the last two
@@ -205,6 +207,11 @@ export function Toolbar({ find, immichAvailable, onFind, findOpen, onToggleFind,
                 aria-disabled={!grid || undefined}
                 onClick={() => { if (grid) window.dispatchEvent(new CustomEvent("grid-culling-open", { detail: {} })); }}><MagnifierIcon /></button>
   );
+  const stackToggle = (
+        <button className={`tool stack-pairs${stackPairs ? " on" : ""}`} aria-label={t("library.toolbar.stackPairs")}
+                title={t(stackPairs ? "library.toolbar.stackPairsOn" : "library.toolbar.stackPairsOff")}
+                aria-pressed={stackPairs} onClick={() => onStackPairs(!stackPairs)}><Layers2 size={17} strokeWidth={1.8} /></button>
+  );
   const leftToggle = (
         <button className={`tool panel-left${layout.left ? " on" : ""}`} title={t("library.toolbar.libraryPanel")} aria-label={t("library.toolbar.libraryPanel")}
                 aria-pressed={layout.left} onClick={() => onLayout("left")}><PanelIcon side="left" /></button>
@@ -292,12 +299,14 @@ export function Toolbar({ find, immichAvailable, onFind, findOpen, onToggleFind,
         {hidden(".panel-left") && leftToggle}
         {hidden(".panel-strip") && stripToggle}
         {hidden(".culling-open") && loupe}
+        {hidden(".stack-pairs") && stackToggle}
       </>} />
       <span className="sep" role="separator" aria-orientation="vertical" />
       {/* what the grid's photos are looked at and judged with. Laid out in Edit too, switched off, so the
           bar does not change when the view does */}
       <div className="tool-group review">
         {loupe}
+        {stackToggle}
         {/* an action that opens a dialog, so a pill with an ellipsis: it is the Cull panel's review once a plan exists.
             Both labels are laid out, one hidden, so the pill keeps its width through the change */}
         <button className={`tool pill cull-open${review ? " review" : ""}${view === "scenes" ? " scenes" : ""}`}

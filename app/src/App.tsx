@@ -57,7 +57,7 @@ import { AUTO_TONE_IDS, autoExposure, autoTone, type SceneKey } from "./autoTone
 
 import { type ClipShow, type Histogram, type ScopeSettings } from "./histogram";
 import { applyCacheLimits } from "./CachePrefs";
-import { fetchThumb, fileKind, kindsInclude, isCompanion, isPrimaryRaw, loadIncludeSubfolders, openFolder, pairKey, pairPartners, storeIncludeSubfolders, ThumbLoader, byCaptureTime, mergeByCaptureTime, knownKey, withKnown, type ImageEntry, type Known } from "./library";
+import { fetchThumb, fileKind, kindsInclude, isCompanion, isPrimaryRaw, loadIncludeSubfolders, openFolder, pairKey, pairPartners, stackedSelection, storeIncludeSubfolders, ThumbLoader, byCaptureTime, mergeByCaptureTime, knownKey, withKnown, type ImageEntry, type Known } from "./library";
 import { known, MetadataPanel, type TextFields } from "./MetadataPanel";
 import { HistoryPanel, stepName } from "./HistoryPanel";
 import { VignetteOverlay } from "./VignetteOverlay";
@@ -6425,6 +6425,21 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [images, !!immich, immichForm, filter, immichBase, faceSetsVersion, eyesVersion]);
   const behind = useMemo(() => new Set(passing.flatMap((i) => (partners.get(i.imgid) ?? []).map((p) => p.imgid))), [passing, partners]);
+  // the toolbar's switch and Preferences' row are one setting. Stacking on moves a selected companion's
+  // selection to its raw; the open photo stays open (its filmstrip cell is its own entry, as for any photo
+  // the filters hide), so nothing reloads. Stacking off keeps the selection, and never clears it
+  const changeStackPairs = (on: boolean) => {
+    if (on && !stackPairs) {
+      const ids = new Set(passing.map((i) => i.imgid));
+      setSelection((old) => stackedSelection(old, pairPartners(images), (id) => ids.has(id)));
+      if (pickAnchor.current !== null) {
+        const next = stackedSelection(new Set([pickAnchor.current]), pairPartners(images), (id) => ids.has(id));
+        pickAnchor.current = [...next][0];
+      }
+    }
+    setStackPairs(on);
+    storeStackPairs(on);
+  };
   // the photos the folder's last read found that this one has not reached:
   // shown as they were, through the filters, until they are read. once the
   // folder is listed, those no longer in it go
@@ -7310,7 +7325,7 @@ export default function App() {
           </div>
         </div>
         </div>
-        <Toolbar find={find} immichAvailable={!!immichBase} onFind={changeFind} findOpen={findLocked && layout.find} rightPanel={rightPanel}
+        <Toolbar stackPairs={stackPairs} onStackPairs={changeStackPairs} find={find} immichAvailable={!!immichBase} onFind={changeFind} findOpen={findLocked && layout.find} rightPanel={rightPanel}
                  onToggleFind={toggleFind}
                  onFindMenu={immich ? showResultsMenu : undefined}
                  savedMenu={(button) => <SavedMenu current={savedNow?.id ?? null} onApply={applySaved}
@@ -7929,7 +7944,7 @@ export default function App() {
                          editMode={editMode} onEditMode={chooseEditMode}
                          accel={accel}
                          autoHide={autoHide} onAutoHide={(on) => { setAutoHide(on); storeAutoHide(on); }}
-                         stackPairs={stackPairs} onStackPairs={(on) => { setStackPairs(on); storeStackPairs(on); }}
+                         stackPairs={stackPairs} onStackPairs={changeStackPairs}
                          perfHud={perfHud} onPerfHud={(on) => { setPerfHud(on); perf.enable(on); }}
                          onBenchmark={current ? () => {
                            setPrefsOpen(false);

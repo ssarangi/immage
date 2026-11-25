@@ -2194,7 +2194,7 @@ html[data-scheme="light"] .strip-slot.grid::before { background: color-mix(in sr
   .toolbar .zoom-bar input[type="range"] { width: 56px; }
 }
 @container center (max-width: 770px) {
-  .toolbar .panel-left, .toolbar .panel-strip, .toolbar .culling-open { display: none; }
+  .toolbar .panel-left, .toolbar .panel-strip, .toolbar .culling-open, .toolbar .stack-pairs { display: none; }
 }
 
 /* the reject filter showing only rejected photos */

@@ -216,6 +216,17 @@ test('pairPartners stacks companions behind a single raw', () => {
   assert.deepEqual([...m.keys()], [1]);
   assert.deepEqual(m.get(1).map((x) => x.imgid), [2, 3]);
 });
+test('stackedSelection moves a selected companion to its raw and keeps everything else', () => {
+  const raw = e(1, '/p/A.CR3'), jpg = e(2, '/p/A.jpg'), heif = e(3, '/p/A.heic'), lone = e(4, '/p/B.jpg'), rawB = e(5, '/p/C.CR3'), jpgB = e(6, '/p/C.jpg');
+  const m = L.pairPartners([raw, jpg, heif, lone, rawB, jpgB]);
+  assert.deepEqual([...L.stackedSelection(new Set([2, 4]), m)].sort(), [1, 4]);
+  assert.deepEqual([...L.stackedSelection(new Set([2, 3, 1]), m)].sort(), [1]);
+  assert.deepEqual([...L.stackedSelection(new Set([6]), m, (id) => id !== 5)], [6], 'a raw the filters hide hides nothing');
+  assert.deepEqual([...L.stackedSelection(new Set(), m)], []);
+  const before = new Set([2]);
+  L.stackedSelection(before, m);
+  assert.deepEqual([...before], [2], 'the selection given is not changed');
+});
 test('pairPartners: two raws, a virtual copy, .ORI, other folder and PNG pair nothing wrongly', () => {
   assert.equal(L.pairPartners([e(1, '/p/A.CR3'), e(2, '/p/A.NEF'), e(3, '/p/A.jpg')]).size, 0);
   assert.equal(L.pairPartners([e(1, '/p/A.CR3'), e(2, '/p/A.jpg', { copy: true })]).size, 0);
