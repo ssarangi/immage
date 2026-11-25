@@ -144,6 +144,7 @@ commands), [statsNormalize.ts](../../src/statsNormalize.ts), [statsTypes.ts](../
 [statsTop.ts](../../src/statsTop.ts), [statsFormat.ts](../../src/statsFormat.ts),
 [statsGrid.ts](../../src/statsGrid.ts), [statsThumbs.tsx](../../src/statsThumbs.tsx),
 [statistics.css](../../src/statistics.css); tests `verify/stats-*.test.mjs`.
+The Catalog tab (user guide [statistics.md](../statistics.md#catalog)) reads only `catalog_stats` (`StatsApi.catalog`): pure model [statsCatalog.ts](../../src/statsCatalog.ts) (segments, health, throttle; verify/stats-catalog.test.mjs), [catalogStatsStore.ts](../../src/catalogStatsStore.ts) (refetch at most every 2 s on events, poll only while `jobs_running`), [stats/CatalogSection.tsx](../../src/stats/CatalogSection.tsx) and [stats/CoverageBar.tsx](../../src/stats/CoverageBar.tsx), mounted by `CatalogPage` in Statistics.tsx; harness `statistics.html?section=catalog&state=` ([catalogStatsMock.ts](../../harness/catalogStatsMock.ts)) and verify/catalog-stats-shift.test.mjs.
 
 Catalog (C1/C2, Rust only so far; plan in notes/nas-catalog-plan.md, notes in notes/catalog-backend-notes.md):
 [catalog_db.rs](../../src-tauri/src/catalog_db.rs) (`catalog.sqlite`, migration `LADDER`, one writer

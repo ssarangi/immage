@@ -23,6 +23,8 @@
 //   deg     a degenerate library: one | onecam | nolens | nogps | unrated | all5 | oneyear (statsDegenerate.ts)
 //   faces=1 Faces is on, with ten named people (the People section); faces=error: their list fails; faces=none: nobody is named
 //   shift=1 runs the no-layout-shift test and writes JSON into #report (see shiftTest.ts)
+//   section=catalog  the Catalog tab, on fixtures (catalogStatsMock.ts); state=empty|firstindex|normal|offline|error|large|running|faces|mixed (default normal);
+//           break=1 lets a pipeline row grow with its failures (the negative control of verify/catalog-stats-shift.test.mjs); window.__catalog.set(state) switches state
 import "./tauriShim";
 import { createRoot } from "react-dom/client";
 import { Suspense, lazy, useEffect } from "react";
@@ -38,6 +40,9 @@ import { createMockApi } from "./statsMock";
 import { resetPeople, setPeople, setPeopleApi, type PeopleApi } from "../src/peopleStore";
 import type { FacesStatus, PersonRow } from "../src/bindings";
 import { runStatsShiftTest } from "./statsShift";
+import { CATALOG_STATES, createCatalogMock, type CatalogState } from "./catalogStatsMock";
+import { runCatalogShiftTest } from "./catalogStatsShift";
+import { viewMemory } from "../src/statsStore";
 
 // the stats.* strings are in src/locales/en.json like every other catalog key
 const q = new URLSearchParams(location.search);
@@ -100,7 +105,17 @@ for (const [k, v] of Object.entries(picked)) state = setValues(state, DIM[k], ["
 if (q.get("state") === "empty") state = setValues(state, "makers", ["Nobody"]);
 resetStatsState(state);
 
-const api = createMockApi({ lib: q.get("lib") ?? "big", state: q.get("state") ?? "ready", cov: q.get("cov") ?? "indexing", delayMs: Number(q.get("delay") ?? 0), gps: q.get("gps") ?? "", top: q.get("top") ?? "", thumbs: q.get("thumbs") ?? "", deg: q.get("deg") ?? "" });
+const catalogTab = q.get("section") === "catalog";
+if (catalogTab) {
+  viewMemory.view = "catalog";
+  if (q.get("break") === "1") {
+    const st = document.createElement("style");
+    st.textContent = ".st-cat-pipe:has(.st-cs-failed) { height: auto !important; padding-top: 11px !important; } .st-cat-note.err { height: 64px !important; }";
+    document.head.appendChild(st);
+  }
+}
+const catalogState = (CATALOG_STATES as readonly string[]).includes(q.get("state") ?? "") ? (q.get("state") as CatalogState) : "normal";
+const api = catalogTab ? createCatalogMock(catalogState, Number(q.get("delay") ?? 0)) : createMockApi({ lib: q.get("lib") ?? "big", state: q.get("state") ?? "ready", cov: q.get("cov") ?? "indexing", delayMs: Number(q.get("delay") ?? 0), gps: q.get("gps") ?? "", top: q.get("top") ?? "", thumbs: q.get("thumbs") ?? "", deg: q.get("deg") ?? "" });
 const Statistics = lazy(() => import("../src/Statistics"));
 
 function Harness() {
@@ -114,7 +129,8 @@ function Harness() {
       else if (y) sc.scrollTop = Number(y);
     };
     const t = setTimeout(go, 700);
-    if (q.get("shift") === "1") setTimeout(() => { void runStatsShiftTest().then((r) => { document.getElementById("report")!.textContent = JSON.stringify(r); }); }, 1200);
+    if (q.get("shift") === "1" && catalogTab) setTimeout(() => { void runCatalogShiftTest(catalogState).then((r) => { document.getElementById("report")!.textContent = JSON.stringify(r); }); }, 600);
+    else if (q.get("shift") === "1") setTimeout(() => { void runStatsShiftTest().then((r) => { document.getElementById("report")!.textContent = JSON.stringify(r); }); }, 1200);
     return () => clearTimeout(t);
   }, []);
   return (

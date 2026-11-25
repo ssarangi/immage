@@ -8,8 +8,10 @@ import { nf } from "../statsFormat";
 export interface Tab { id: string; label: string; count?: number | null }
 
 /** Sticky underline tabs (two fixed-height rows with the filter bar) and the primary Open in grid button. */
-export function StatsNav({ tabs, active, onJump, openCount, onOpenGrid, busy, filterBar, refreshing, ref }: {
+export function StatsNav({ tabs, active, onJump, openCount, onOpenGrid, busy, filterBar, refreshing, ref, catalog }: {
   ref?: React.Ref<HTMLElement>; tabs: Tab[]; active: string; onJump(id: string): void; openCount: number | null; onOpenGrid(): void; busy: boolean; filterBar: ReactNode; refreshing: boolean;
+  /** the Catalog tab: no filters apply and there is nothing to open in the grid */
+  catalog?: boolean;
 }) {
   return (
     <nav className="st-nav" ref={ref} aria-label={t("stats.nav.label")}>
@@ -21,11 +23,11 @@ export function StatsNav({ tabs, active, onJump, openCount, onOpenGrid, busy, fi
             </button>
           ))}
           <span className="st-grow" />
-          <button type="button" className="st-btn primary" onClick={onOpenGrid} disabled={!openCount || busy}>
+          {!catalog && <button type="button" className="st-btn primary" onClick={onOpenGrid} disabled={!openCount || busy}>
             {t("stats.openGrid", { n: openCount ?? 0, count: nf(openCount ?? 0) })}
-          </button>
+          </button>}
         </div>
-        {filterBar}
+        {!catalog && filterBar}
       </div>
       <div className={`st-progress${refreshing ? " on" : ""}`} aria-hidden="true" />
     </nav>

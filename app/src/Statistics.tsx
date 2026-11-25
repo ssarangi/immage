@@ -17,6 +17,8 @@ import { StatsApiContext, commandsApi, type StatsApi } from "./statsApi";
 import { chips, clearAll, clearLast, removeChip } from "./statsModel";
 import { chipText, nf } from "./statsFormat";
 import { useStatsData, useStatsState, viewMemory } from "./statsStore";
+import { useCatalogStats } from "./catalogStatsStore";
+import { CatalogSection } from "./stats/CatalogSection";
 import type { PhotoRef, StatsFilter } from "./statsTypes";
 import { CamerasSection } from "./stats/CamerasSection";
 import { CoverageBanner } from "./stats/CoverageBanner";
@@ -55,7 +57,60 @@ export interface StatisticsProps {
   onOpenPerson?(id: number): void;
 }
 
-export default function Statistics({ onClose, onOpenInGrid, onOpenPhoto, onAddFolders, onLearnMore, currentFolder = null, api = commandsApi, onOpenPerson }: StatisticsProps) {
+/** the tabs of both pages; the Catalog tab is a page of its own (no filters), the rest scroll the stats page */
+function statsTabs(faces: boolean, overview?: { gear: { bodies: number; lenses: number }; matches: { top: number } } | null): Tab[] {
+  return [
+    { id: "overview", label: t("stats.nav.overview") },
+    { id: "cameras", label: t("stats.nav.cameras"), count: overview?.gear.bodies },
+    { id: "lenses", label: t("stats.nav.lenses"), count: overview?.gear.lenses },
+    { id: "exposure", label: t("stats.nav.exposure") },
+    { id: "time", label: t("stats.nav.time") },
+    { id: "places", label: t("stats.nav.places") },
+    { id: "top", label: t("stats.nav.top"), count: overview?.matches.top },
+    ...(faces ? [{ id: "people", label: t("stats.nav.people") }] : []),
+    { id: "catalog", label: t("stats.nav.catalog") },
+  ];
+}
+
+/** The overlay: the stats page, or the Catalog page, which reads only the Catalog database (its own data hook, so opening
+ *  it asks nothing of the search index). */
+export default function Statistics(props: StatisticsProps) {
+  const [view, setView] = useState<"stats" | "catalog">(viewMemory.view);
+  const go = useCallback((v: "stats" | "catalog", jump?: string) => { viewMemory.view = v; viewMemory.jump = jump ?? null; setView(v); }, []);
+  return view === "catalog" ? <CatalogPage {...props} onTab={(id) => go("stats", id)} /> : <StatsPage {...props} onCatalog={() => go("catalog")} />;
+}
+
+function CatalogPage({ onClose, onAddFolders, onLearnMore, api = commandsApi, onTab }: StatisticsProps & { onTab(id: string): void }) {
+  const faces = useFacesOn();
+  const data = useCatalogStats(api);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", key);
+    root.current?.focus({ preventScroll: true });
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  return (
+    <StatsApiContext.Provider value={api}>
+      <div className="stats-view" role="dialog" aria-label={t("stats.title")} ref={root} tabIndex={-1}>
+        <div className="st-head">
+          <h1>{t("stats.title")}</h1>
+          <span className="st-grow" />
+          <button type="button" className="st-btn" onClick={data.reload} disabled={data.loading} aria-label={t("stats.refresh.tip")} title={t("stats.refresh.tip")}>{t("stats.refresh")}</button>
+          <button type="button" className="st-btn primary" onClick={onClose}>{t("stats.done")}</button>
+        </div>
+        <div className="st-body">
+          <div className="st-scroll">
+            <StatsNav tabs={statsTabs(faces)} active="catalog" onJump={(id) => { if (id !== "catalog") onTab(id); }} refreshing={data.loading} busy={false} openCount={null} onOpenGrid={() => {}} filterBar={null} catalog />
+            <CatalogSection stats={data.stats} loading={data.loading} error={data.error} onRetry={data.reload} onAdd={onAddFolders} onLearn={() => onLearnMore?.()} />
+          </div>
+        </div>
+      </div>
+    </StatsApiContext.Provider>
+  );
+}
+
+function StatsPage({ onClose, onOpenInGrid, onOpenPhoto, onAddFolders, onLearnMore, currentFolder = null, api = commandsApi, onOpenPerson, onCatalog }: StatisticsProps & { onCatalog(): void }) {
   const faces = useFacesOn();
   const [state, update] = useStatsState();
   const data = useStatsData(api, state);
@@ -76,13 +131,21 @@ export default function Statistics({ onClose, onOpenInGrid, onOpenPhoto, onAddFo
   const has = useCallback((id: string) => id === "overview" || (SECTION_IDS as readonly string[]).includes(id), []);
 
   const scrollTo = useCallback((id: string) => {
+    if (id === "catalog") { onCatalog(); return; }
     const sc = scroller.current;
     const el = document.getElementById(ANCHOR[id] ?? id);
     if (!sc || !el) return;
     if (id === "overview") { sc.scrollTop = 0; return; }
     const navH = nav.current?.offsetHeight ?? 0;
     sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - navH;
-  }, []);
+  }, [onCatalog]);
+  // a tab clicked on the Catalog page lands here: scroll to its section once the numbers are in
+  useEffect(() => {
+    const id = viewMemory.jump;
+    if (!id || !data.response) return;
+    viewMemory.jump = null;
+    requestAnimationFrame(() => scrollTo(id));
+  }, [data.response, scrollTo]);
 
   const openGrid = useCallback(async (override?: Partial<StatsFilter>, named?: string) => {
     setGridBusy(true);
@@ -132,16 +195,7 @@ export default function Statistics({ onClose, onOpenInGrid, onOpenPhoto, onAddFo
   useEffect(() => { const id = requestAnimationFrame(spy); return () => cancelAnimationFrame(id); }, [response, spy]);
 
   const overview = response?.overview;
-  const tabs: Tab[] = [
-    { id: "overview", label: t("stats.nav.overview") },
-    { id: "cameras", label: t("stats.nav.cameras"), count: overview?.gear.bodies },
-    { id: "lenses", label: t("stats.nav.lenses"), count: overview?.gear.lenses },
-    { id: "exposure", label: t("stats.nav.exposure") },
-    { id: "time", label: t("stats.nav.time") },
-    { id: "places", label: t("stats.nav.places") },
-    { id: "top", label: t("stats.nav.top"), count: overview?.matches.top },
-    ...(faces ? [{ id: "people", label: t("stats.nav.people") }] : []),
-  ];
+  const tabs = statsTabs(faces, overview);
   const matches = overview?.matches ?? null;
 
   return (

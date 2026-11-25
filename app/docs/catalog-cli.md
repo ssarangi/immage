@@ -238,7 +238,7 @@ for later versions. For now they stop with "not available yet" and exit 2.
   have a thumbnail, are waiting, failed or left for the app, how many thumbnails are
   kept for missing photos, and what needs attention; `--watch` repeats every 2 seconds. Exit 5 means something needs
   attention.
-- `stats` prints what Statistics > Catalog will show: photos, bytes and RAW,
+- `stats` prints what Statistics > [Catalog](statistics.md#catalog) shows: photos, bytes and RAW,
   JPEG and other counts, each source (online or offline as of the mount table, last
   scan, size), the oldest and newest capture time, photos without a date, photos
   added in the last 7 and 30 days, photos per year and per month for the last 24

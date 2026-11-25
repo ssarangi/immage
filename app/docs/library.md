@@ -49,6 +49,7 @@ and shows its indexing progress when folded.
   trees, like this one, with photo counts and a state symbol, and shows the
   first-index progress. A folder open from either tree is marked in the other
   with a small dot. It does not replace Folders: see [Catalog](catalog.md).
+  **Statistics** under the tree opens the [Catalog's statistics](statistics.md#catalog).
 - Hover a folder and click **×** to take it off the list, whether it is
   one you added or a subfolder inside one. A subfolder taken off the list
   is left out of **Include subfolders** too. Its files stay where they

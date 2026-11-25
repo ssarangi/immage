@@ -151,6 +151,9 @@ export function createMockApi(o: MockOptions): StatsApi & { lastGrid: { ids: str
     onDirty: () => () => {},
     async thumb(photo: PhotoRef) { return o.thumbs === "none" ? null : thumbOf(photo.path) ?? null; },
     async setPaused() {},
+    // the Catalog tab has its own fixtures (catalogStatsMock.ts)
+    catalog: () => Promise.reject(new Error("no catalog fixture")),
+    onCatalogEvent: () => () => {},
   };
   return api as StatsApi & { lastGrid: { ids: string[] } | null };
 }

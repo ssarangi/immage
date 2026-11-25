@@ -23,6 +23,8 @@ export function useCatalogUi(env: {
   openFolder(path: string): void;
   cullFolder(path: string): void;
   statsFolder(path: string): void;
+  /** opens the Statistics overlay (on the page showCatalogStats asked for) */
+  openStats(): void;
   /** the open folder, and which tree it was opened from */
   current: string | null;
   origin: "folders" | "catalog";
@@ -60,6 +62,8 @@ export function useCatalogUi(env: {
     remove: setRemoving,
     reveal: (p) => void revealItemInDir(p).catch(() => {}),
     dismiss: dismissEnded,
+    // the Statistics code loads with the view, not with the shell
+    stats: () => void import("./statsStore").then((m) => { m.showCatalogStats(); env.openStats(); }),
   };
   // "Show in Catalog": opens what is above the folder in its source's tree and brings its row into view; no folder is opened
   const showInCatalog = (s: SourceStatus, path: string) => {

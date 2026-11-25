@@ -6719,6 +6719,7 @@ export default function App() {
       if (folderRef.current === d && shownRef.current.length) window.dispatchEvent(new CustomEvent("auto-cull-open"));
       else setStatus(t("cull.folder.noPhotos"));
     },
+    openStats: () => setStatsOpen(true),
     statsFolder: async (d) => {
       await showFolder(d);
       // the Statistics code loads with the view, not with the shell

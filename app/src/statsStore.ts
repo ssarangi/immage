@@ -40,7 +40,9 @@ export function useStatsState(): [StatsState, typeof setStatsState] {
 }
 
 // where the view was scrolled to, kept while the app is open
-export const viewMemory = { scrollTop: 0 };
+export const viewMemory = { scrollTop: 0, /** which page the overlay opens on: the Library's Catalog card asks for "catalog" */ view: "stats" as "stats" | "catalog", /** a section to scroll to once the stats page is up (a tab clicked on the Catalog page) */ jump: null as string | null };
+/** opens Statistics on its Catalog tab the next time it mounts */
+export const showCatalogStats = () => { viewMemory.view = "catalog"; };
 
 export type Phase = "loading" | "ready" | "refreshing" | "error";
 export interface StatsData {

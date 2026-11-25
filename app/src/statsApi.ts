@@ -7,6 +7,7 @@
 import { createContext, useContext } from "react";
 import { commands } from "./commands";
 import { normalizePlace, normalizeReply } from "./statsNormalize";
+import type { CatalogStats } from "./bindings";
 import type { Coverage, PhotoRef, PlaceDetail, StatsFilter, StatsRequest, StatsResponse, StatsScope } from "./statsTypes";
 
 export interface StatsApi {
@@ -27,7 +28,14 @@ export interface StatsApi {
   topPage(cursor: string): Promise<{ items: PhotoRef[]; next: string | null }>;
   /** a map tile (PNG bytes) through the app's cached OpenStreetMap command; rejects when offline */
   mapTile(z: number, x: number, y: number): Promise<ArrayBuffer>;
+  /** the Catalog tab: aggregates over what catalog.sqlite already holds; reads no file and never starts a scan */
+  catalog(): Promise<CatalogStats>;
+  /** a catalog, metadata, thumbnail or faces event fired (progress or finish); returns the unsubscribe */
+  onCatalogEvent(cb: () => void): () => void;
 }
+
+const CATALOG_EVENTS = ["catalog://scan-progress", "catalog://scan-finished", "catalog://metadata-progress", "catalog://metadata-finished",
+  "catalog://thumbnails-progress", "catalog://thumbnails-finished", "faces-changed", "faces-progress"];
 
 /** the one size the disk cache holds (the grid's THUMB_SIZE, the catalog thumbnail job's GRID_SIZE) */
 const CACHED_THUMB_SIZE = 240;
@@ -53,6 +61,15 @@ export const commandsApi: StatsApi = {
   async place(key, filter, scope) { return normalizePlace(await commands.statsPlace(key, filter, scope)); },
   topPage: (cursor) => commands.statsTopPage(cursor),
   mapTile: (z, x, y) => commands.mapTile(z, x, y),
+  catalog: () => commands.catalogStats(),
+  onCatalogEvent(cb) {
+    const offs: (() => void)[] = [];
+    let gone = false;
+    void import("@tauri-apps/api/event").then(({ listen }) => Promise.all(CATALOG_EVENTS.map((name) => listen(name, cb)))).then((un) => {
+      if (gone) un.forEach((f) => f()); else offs.push(...un);
+    }).catch(() => {});
+    return () => { gone = true; offs.forEach((f) => f()); };
+  },
 };
 
 export const StatsApiContext = createContext<StatsApi>(commandsApi);

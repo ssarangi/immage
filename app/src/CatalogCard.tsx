@@ -32,6 +32,8 @@ export type CatalogActions = {
   remove(source: SourceStatus): void;
   reveal(path: string): void;
   dismiss(id: number): void;
+  /** opens Statistics on its Catalog tab */
+  stats(): void;
 };
 
 /** Enter or Space on a card's header folds it, as a click does; keys meant for a button inside it are left alone. */
@@ -216,6 +218,7 @@ export function CatalogCard({ open, onToggle, loaded, error, sources, jobs, ende
                 onOpen={openRow} onToggle={(r, on) => tree.onToggle(r.key, on)}
                 onMenu={(r, x, y) => { onFocus(r.data.sourceId); setMenu({ x, y, row: r as CatalogRow }); }} />
               <button className="folder add" onClick={actions.add}><span>{t("catalog.addFolder")}</span></button>
+              <button className="folder add" onClick={actions.stats} title={t("catalog.statsLinkTip")}><span>{t("catalog.statsLink")}</span></button>
             </>
           )}
           {error && <p role="alert" className="cat-error">{t("catalog.error", { why: error })}</p>}

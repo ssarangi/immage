@@ -51,7 +51,7 @@ if (q.get("break") === "1") {   // a deliberately bad style: the shift test must
   document.head.append(st);
 }
 const noop = () => {};
-const actions: CatalogActions = { open: noop, add: noop, index: noop, pause: noop, resume: noop, stop: noop, remove: noop, reveal: noop, dismiss: noop };
+const actions: CatalogActions = { open: noop, add: noop, index: noop, pause: noop, resume: noop, stop: noop, remove: noop, reveal: noop, dismiss: noop, stats: noop };
 
 const tools: FolderTools = { sources: [], onCull: noop, onStats: noop, onAddToCatalog: noop, onShowInCatalog: noop, onRemoveFromCatalog: noop, inFolders: () => true, onShowInFolders: noop };
 const bumpCounts = (n: TreeNode, by: number): TreeNode => ({ ...n, direct: n.direct + by, subtree: n.subtree + by });

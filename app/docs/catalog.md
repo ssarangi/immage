@@ -183,7 +183,9 @@ it can take a long time. Your files and sidecars are not touched. It is refused
 while an index is running.
 
 The **Local photo cache** under Preferences > Performance, which Find and
-Statistics still read, is separate from the Catalog for now.
+Statistics still read, is separate from the Catalog for now. The Catalog's own
+numbers are on **Statistics** at the bottom of its card: photos, sources, capture
+dates and how far each analysis has got (see [Statistics](statistics.md#catalog)).
 
 ## Not in this version
 
