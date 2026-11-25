@@ -717,6 +717,15 @@ export default function App() {
   const rightOpen = layout.right && (!grid || rightMode === "print");
   // in the grid the right-hand column holds Find, locked in place, in the tools' stead
   const findLocked = grid && rightMode !== "print";
+  // coming back to the editor from the grid: the tools column is there, with the Basic panel open if none is
+  const wasGrid = useRef(grid);
+  useEffect(() => {
+    const entering = wasGrid.current && !grid;
+    wasGrid.current = grid;
+    if (!entering || touring) return;
+    setLayout((l) => (l.right ? l : { ...l, right: true }));
+    setOpenPanels((old) => (old.size ? old : new Set(["basic"])));
+  }, [grid, touring]);
   const rightPanel = findLocked ? "find" : "right";
   const rightWidthKey = findLocked ? "findWidth" : "rightWidth";
   const rightWidth = layout[rightWidthKey];
