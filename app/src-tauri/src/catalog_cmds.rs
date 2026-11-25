@@ -64,6 +64,11 @@ struct Catalog {
 
 static CATALOG: OnceLock<Result<Arc<Catalog>, String>> = OnceLock::new();
 
+/// The catalog's database if it is already open; opens nothing and creates nothing.
+pub(crate) fn existing_catalog_db() -> Option<Arc<CatalogDb>> {
+    CATALOG.get()?.as_ref().ok().map(|c| c.db.clone())
+}
+
 fn catalog(app: &AppHandle) -> Result<Arc<Catalog>, String> {
     CATALOG
         .get_or_init(|| {

@@ -242,6 +242,8 @@ export const commands = {
 	keywordsAiList: (limit: number) => __TAURI_INVOKE<TagCount[]>("keywords_ai_list", { limit }),
 	/**  The keywords the analysis attached to one photo (Keywording marks them AI). */
 	keywordsAiOf: (path: string) => __TAURI_INVOKE<string[]>("keywords_ai_of", { path }),
+	/**  File size and automatic keywords for the photos a hover card shows. Read-only; no engine request. */
+	photoCard: (paths: string[]) => __TAURI_INVOKE<PhotoCardExtra[]>("photo_card", { paths }),
 	/**
 	 *  Takes off the keywords the analysis attached: the named ones, or all when `names` is empty.
 	 *  Keywords the user typed, or had before the analysis, are never touched: only what the
@@ -2364,6 +2366,14 @@ export type PersonRow = {
 	cover_manual: boolean,
 	/**  Unreviewed faces the analysis suggests for this person. */
 	suggestions: number,
+};
+
+export type PhotoCardExtra = {
+	path: string,
+	/**  None when unknown: offline, a network share, or not stored. */
+	bytes: number | null,
+	/**  The keywords the analysis attached (not the ones the user typed). */
+	auto_keywords: string[],
 };
 
 /**  One photo's eye summary for the page. */

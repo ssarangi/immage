@@ -3,7 +3,8 @@
 
 // The photo hover card's trigger and data (notes/grid-hover-card-spec.md): delegated pointer events on the grid or strip, a dwell,
 // cancel on anything that starts another gesture, the I key, and the people read (one in flight, 200 photos remembered).
-// Nothing here reads a file or calls `meta`: the entry already carries the EXIF and keywords.
+// Nothing here reads a file or calls `meta`: the entry already carries the EXIF and keywords; the file size and automatic
+// keywords come from the read-only `photo_card` command (one in flight, 200 photos remembered).
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PHOTO_CARD_ID, PhotoCard } from "./PhotoCard";
 import { type ImageEntry, type Known, knownKey, pairPartners } from "./library";
@@ -14,15 +15,39 @@ import { subscribeEyes } from "./eyesKnown";
 import { isRemote } from "./immich";
 import { loadHoverCard, loadHoverDelay } from "./Preferences";
 import { peopleApi, peopleState, subscribePeople } from "./peopleStore";
-import { COOL_MS, Lru, NO_DWELL, dwellStep, nearestDelay, type CardInput, type CardPeople, type Dwell, type DwellEvent, type Rect } from "./photoCardModel";
+import { commands } from "./commands";
+import { COOL_MS, Lru, NO_DWELL, dwellStep, nearestDelay, type CardExtra, type CardInput, type CardPeople, type Dwell, type DwellEvent, type Rect } from "./photoCardModel";
 
 type Entry = ImageEntry | Known;
-type Shown = { key: string; entry: Entry; rect: Rect; el: HTMLElement; input: Omit<CardInput, "plan" | "cull" | "eye" | "facesOn" | "people"> };
+type Shown = { key: string; entry: Entry; rect: Rect; el: HTMLElement; input: Omit<CardInput, "plan" | "cull" | "eye" | "facesOn" | "people" | "fileBytes" | "autoKeywords"> };
 
 const peopleCache = new Lru<CardPeople>(200);
 let cacheTick = -1;
 let chain: Promise<unknown> = Promise.resolve();   // the one people read in flight; a later one waits its turn
 let wanted: string | null = null;                  // the photo the card is for: an older read is skipped, not sent
+
+const extraCache = new Lru<CardExtra>(200);
+let extraChain: Promise<unknown> = Promise.resolve();   // the one photo_card read in flight
+let extraWanted: string | null = null;
+
+// the file size and automatic keywords: from the cache, or one read after any before it; null when dropped or failed
+function readExtra(e: Entry): Promise<CardExtra | null> {
+  const tick = peopleState().tick;
+  if (tick !== cacheTick) { peopleCache.clear(); extraCache.clear(); cacheTick = tick; }
+  const k = cacheKey(e), hit = extraCache.get(k);
+  if (hit) return Promise.resolve(hit);
+  extraWanted = k;
+  const run = extraChain.then(async () => {
+    if (extraWanted !== k) return null;
+    const [r] = await commands.photoCard([e.path]);
+    if (!r) return null;
+    const out: CardExtra = { bytes: r.bytes, autoKeywords: r.auto_keywords };
+    if (cacheTick === peopleState().tick) extraCache.set(k, out);
+    return out;
+  }).catch(() => null);
+  extraChain = run;
+  return run;
+}
 
 const cacheKey = (e: Entry) => `${e.path}:${e.version ?? 0}`;
 const facesActive = () => { const s = peopleState().status; return !!s && s.enabled && s.installed; };
@@ -30,7 +55,7 @@ const facesActive = () => { const s = peopleState().status; return !!s && s.enab
 // the people read for a photo: from the cache, or one read after any before it; null when it was dropped
 function readPeople(e: Entry): Promise<CardPeople | null> {
   const tick = peopleState().tick;
-  if (tick !== cacheTick) { peopleCache.clear(); cacheTick = tick; }
+  if (tick !== cacheTick) { peopleCache.clear(); extraCache.clear(); cacheTick = tick; }
   const k = cacheKey(e), hit = peopleCache.get(k);
   if (hit) return Promise.resolve(hit);
   wanted = k;
@@ -51,6 +76,7 @@ const ext = (n: string) => (n.match(/\.([^.]+)$/)?.[1] ?? "").toUpperCase();
 export function usePhotoCard(images: readonly Entry[], partners: Map<number, ImageEntry[]>, grid: boolean, root: React.RefObject<HTMLElement | null>) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [people, setPeople] = useState<{ key: string; data: CardPeople } | null>(null);
+  const [extra, setExtra] = useState<{ key: string; data: CardExtra } | null>(null);
   const [, bump] = useState(0);
   const ds = useRef<Dwell>(NO_DWELL);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -116,6 +142,14 @@ export function usePhotoCard(images: readonly Entry[], partners: Map<number, Ima
     const e = shown.entry;
     void readPeople(e).then((data) => { if (live && data) setPeople({ key: `${shown.key}:${cacheKey(e)}`, data }); });
     return () => { live = false; wanted = null; };
+  }, [sk]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the file size and automatic keywords, for a local photo (a remote one has no file; nothing is read on a miss)
+  useEffect(() => {
+    if (!shown || isRemote(shown.entry as ImageEntry)) return;
+    let live = true;
+    const e = shown.entry;
+    void readExtra(e).then((data) => { if (live && data) setExtra({ key: `${shown.key}:${cacheKey(e)}`, data }); });
+    return () => { live = false; extraWanted = null; };
   }, [sk]); // eslint-disable-line react-hooks/exhaustive-deps
   // a card's cull and eye rows follow their stores; a faces change drops what was read
   useEffect(() => {
@@ -187,6 +221,8 @@ export function usePhotoCard(images: readonly Entry[], partners: Map<number, Ima
     plan: cullState().plan !== null,
     cull: (() => { const d = cullState().decisions.get(decisionKey(open.entry.path, open.entry.version)); return d ? { badge: badgeOf(d), group: d.group, reason: reasonOf(d) } : null; })(),
     eye: facesActive() ? (eyeOf(open.entry.path) as CardInput["eye"]) ?? null : null,
+    fileBytes: extra && extra.key === `${open.key}:${cacheKey(open.entry)}` ? extra.data.bytes : undefined,
+    autoKeywords: extra && extra.key === `${open.key}:${cacheKey(open.entry)}` ? extra.data.autoKeywords : undefined,
     people: people && people.key === `${open.key}:${cacheKey(open.entry)}` ? people.data : undefined,
   } : null;
   const node = open && input ? createElement(PhotoCard, { input, rect: open.rect, mode: grid ? "side" : "above" }) : null;

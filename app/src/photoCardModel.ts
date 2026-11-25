@@ -21,6 +21,8 @@ export type CardEntry = {
   remote?: unknown;
 };
 export type CardCull = { badge: "best" | "keep" | "reject"; group: number | null; reason: string };
+// the photo_card command's reply for one photo
+export type CardExtra = { bytes: number | null; autoKeywords: string[] };
 export type CardPeople = { names: string[]; unnamed: number; count: number };
 
 // everything a card shows that is not in the entry

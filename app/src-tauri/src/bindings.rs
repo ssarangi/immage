@@ -115,6 +115,7 @@ pub fn commands() -> Commands<tauri::Wry> {
         crate::tags_cmds::keywords_retry,
         crate::tags_cmds::keywords_ai_list,
         crate::tags_cmds::keywords_ai_of,
+        crate::photo_card::photo_card,
         crate::tags_cmds::keywords_ai_remove,
         crate::tags_cmds::keywords_ai_remove_photos,
         crate::tags_cmds::keywords_ai_restore,

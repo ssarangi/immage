@@ -370,8 +370,10 @@ marks, the rating, labels and reject flag, when it was taken, the exposure
 (focal length, aperture, shutter speed, ISO and compensation), the camera and
 lens, the pixel size with the folder, the people in it and a closed-eyes note
 when Faces is on, its keywords, its Auto Cull verdict and reason when a cull is
-under review, and the file it is paired with. The card only shows what Immage
-already holds, so it reads no file and never slows scrolling; a photo from
+under review, and the file it is paired with. The file size and which keywords
+Immage added automatically are read from the catalog and the keyword analysis;
+a file on a network share or an offline drive is never opened for its size, so
+the size is left out there. The card never slows scrolling; a photo from
 Immich shows what Immich supplies and says so. It never covers the photo it
 describes and never blocks a click or the stars. Moving to the next thumbnail
 shows its card after a moment, and scrolling, a click, a drag, a right-click,
