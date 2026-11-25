@@ -176,6 +176,23 @@ export function loadLoupe(): boolean {
 export function storeLoupe(on: boolean) {
   try { settings.set(LOUPE_KEY, on ? "1" : "0"); } catch { /* not kept */ }
 }
+// the card that shows a photo's details after the pointer rests on its thumbnail (PhotoCard.tsx), on by default,
+// and how long the pointer rests first
+const HOVER_CARD_KEY = "immage.hoverCard";
+const HOVER_DELAY_KEY = "immage.hoverCardDelay";
+export const HOVER_DELAYS = [300, 600, 1000, 1500] as const;
+export function loadHoverCard(): boolean {
+  try { return settings.get(HOVER_CARD_KEY) !== "0"; } catch { return true; }
+}
+export function storeHoverCard(on: boolean) {
+  try { settings.set(HOVER_CARD_KEY, on ? "1" : "0"); } catch { /* not kept */ }
+}
+export function loadHoverDelay(): number {
+  try { const v = Number(settings.get(HOVER_DELAY_KEY)); return (HOVER_DELAYS as readonly number[]).includes(v) ? v : 600; } catch { return 600; }
+}
+export function storeHoverDelay(ms: number) {
+  try { settings.set(HOVER_DELAY_KEY, String(ms)); } catch { /* not kept */ }
+}
 const CANVAS_KEY = "immage.canvas";
 const FOCUS_MODE_KEY = "immage.focusMode";
 export function loadCanvas(): Canvas {
@@ -549,6 +566,8 @@ export function PreferencesDialog({ presets, newPhotos, onNewPhotos, onSaveCurre
 }) {
   useAgxProfiles();
   const [tab, setTab] = useState<Tab>(focus ?? "general");
+  const [hoverCard, setHoverCard] = useState(loadHoverCard);
+  const [hoverDelay, setHoverDelay] = useState(loadHoverDelay);
   const scroller = useRef<HTMLDivElement>(null);
   const well = useRef<HTMLDivElement>(null);
   const memory = useRef<Partial<Record<Tab, number>>>({});   // each page's scroll position, kept while the window is open
@@ -977,6 +996,18 @@ export function PreferencesDialog({ presets, newPhotos, onNewPhotos, onSaveCurre
                 <PrefRow id="Stack RAW+JPEG pairs as one photo" label={t("prefs.row.stack")} summary={t("prefs.row.stack.summary")}
                          hint={t("prefs.row.stack.hint")}
                   ><PrefSwitch checked={stackPairs} onChange={onStackPairs} />
+                </PrefRow>
+                <PrefRow id="Show photo details on hover" label={t("prefs.row.hovercard")} summary={t("prefs.row.hovercard.summary")}
+                         hint={t("prefs.row.hovercard.hint")}>
+                  <PrefSwitch checked={hoverCard} onChange={(on) => { setHoverCard(on); storeHoverCard(on); }} />
+                </PrefRow>
+                <PrefRow id="Photo details delay" label={t("prefs.row.hoverdelay")} summary={t("prefs.row.hoverdelay.summary")}>
+                  <div className="segmented small">
+                    {HOVER_DELAYS.map((ms) => (
+                      <button key={ms} className={hoverDelay === ms ? "active" : ""} disabled={!hoverCard}
+                              onClick={() => { setHoverDelay(ms); storeHoverDelay(ms); }}>{ms / 1000} s</button>
+                    ))}
+                  </div>
                 </PrefRow>
               </PrefCard>
               <AiModelsPrefs onGoTo={goTo} />

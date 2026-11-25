@@ -1,0 +1,27 @@
+/* The photo hover card (PhotoCard.tsx). Out of flow, so no cell moves; every row's height is set inline from photoCardModel.ts. */
+.photo-card { position: fixed; z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden;
+  pointer-events: none; background: var(--card); color: var(--text); border: 1px solid var(--border, var(--track)); border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .35); font-size: var(--fs-small); line-height: 1.2; animation: photo-card-in 120ms ease-out; }
+@keyframes photo-card-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .photo-card { animation: none; } }
+.photo-card .pc-row { flex: none; display: flex; min-width: 0; overflow: hidden; }
+.photo-card .pc-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; }
+.photo-card .pc-line:empty:not(.skeleton) { min-height: 18px; }
+.photo-card .pc-line.muted { color: var(--text-2); }
+.photo-card .pc-line.warn { color: #ffb454; }
+.photo-card .pc-line.bad { color: #ff6b5a; }
+.photo-card .pc-line.skeleton { width: 60%; height: 10px; margin: 4px 0; border-radius: 4px; background: var(--inset); }
+.photo-card .pc-header { align-items: center; gap: 6px; }
+.photo-card .pc-header .pc-line { flex: 1 1 auto; font-weight: 600; font-size: var(--fs-body); }
+.photo-card .pc-tag { flex: none; padding: 1px 6px; border-radius: 6px; background: var(--inset); color: var(--text-2); font-size: var(--fs-micro); line-height: 14px; }
+.photo-card .pc-status { align-items: center; gap: 8px; }
+.photo-card .pc-stars { color: #f5c518; letter-spacing: 1px; white-space: nowrap; }
+.photo-card .pc-stars .off { color: var(--text-3); }
+.photo-card .pc-dots { display: flex; gap: 3px; }
+.photo-card .pc-dots .dot { width: 8px; height: 8px; border-radius: 50%; }
+.photo-card .pc-exposure .pc-line { font-variant-numeric: tabular-nums; white-space: pre; }
+.photo-card .pc-gear, .photo-card .pc-file, .photo-card .pc-faces, .photo-card .pc-cull { flex-direction: column; }
+.photo-card .pc-keywords { align-items: center; gap: 6px; }
+.photo-card .pc-chips { flex: 1 1 auto; min-width: 0; display: flex; gap: 4px; overflow: hidden; }
+.photo-card .pc-chip { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 10px; background: var(--inset); color: var(--text-2); font-size: var(--fs-micro); line-height: 14px; }
+.photo-card .pc-more { flex: none; color: var(--text-2); font-size: var(--fs-micro); }

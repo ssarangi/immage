@@ -24,6 +24,7 @@ export function setCull(patch: Partial<CullState>) {
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+export const subscribeCull = subscribe;
 
 // a plan to review, or none (closing the review)
 export function showPlan(plan: CullPlan | null) {

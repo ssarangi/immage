@@ -7,6 +7,11 @@ what Immage's update banner shows under Release Notes.
 
 Improvements
 
+- **Photo details on hover:** rest the pointer on a thumbnail in the grid or filmstrip
+  and a card shows its rating, capture time, exposure, camera and lens, size, people
+  and closed eyes (with Faces on), keywords, Auto Cull verdict and RAW+JPEG pair. It
+  reads no files, never covers the photo or blocks a click, and I shows or hides it in
+  the grid. Turn it off or set the delay under Preferences > General > Library.
 - **Stack RAW+JPEG pairs:** a stacked-layers button in the bottom toolbar, beside the
   Loupe, turns pair stacking on and off without opening Preferences. It is the
   same setting as in Preferences, keeps your selection (a selected JPEG that

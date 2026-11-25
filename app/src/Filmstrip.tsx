@@ -18,6 +18,8 @@ import { badgeOf, reasonOf } from "./cullModel";
 import { SmoothWheel } from "./smoothWheel";
 import { useDecision } from "./cullStore";
 import { EyeBadge } from "./EyeBadge";
+import { usePhotoCard } from "./usePhotoCard";
+import { loadHoverCard } from "./Preferences";
 
 // the gaps between cells (styles.css, .filmstrip and .filmstrip.grid)
 const STRIP_GAP = 3, GRID_GAP = 6;
@@ -52,6 +54,7 @@ export function Filmstrip({ images, partners, pending, empty, current, loader, h
   onBackMenu: (e: React.MouseEvent) => void; // right-click beside the photos
 }) {
   const strip = useRef<HTMLDivElement>(null);
+  const card = usePhotoCard(images, partners, grid, strip);
   // the cell after the last, which asks for the next page of results
   const end = useRef<HTMLDivElement>(null);
   const isEmpty = !images.length && !pending.length;
@@ -286,11 +289,12 @@ export function Filmstrip({ images, partners, pending, empty, current, loader, h
   return (
     <div className={`filmstrip${grid ? " grid" : ""}`} ref={strip}
          style={grid ? { "--grid-column": `${track}px` } as React.CSSProperties : { height }}
-         onContextMenu={onBackMenu}
+         onContextMenu={onBackMenu} {...card.handlers}
          onWheel={(e) => { if (strip.current && !grid) strip.current.scrollLeft += e.deltaY + e.deltaX; }}>
       {spacer(firstLine)}
       {cells}
       {spacer(lines - 1 - lastLine)}
+      {card.node}
     </div>
   );
 }
@@ -299,6 +303,10 @@ export function Filmstrip({ images, partners, pending, empty, current, loader, h
 // copy: drawn on the thumbnail, which the cell fits, so it sits on the
 // photo's own corner whatever its shape
 export type CellHandlers = Pick<Parameters<typeof Filmstrip>[0], "onPick" | "onDouble" | "onMenu" | "onMeta" | "onPress">;
+
+// a cell's name for the pointer and for screen readers: the hover card says it (and more) when it is on, so a second,
+// native tooltip would stack on it
+const nameProps = (name: string) => (loadHoverCard() ? { "aria-label": name } : { title: name });
 
 // one photo's filmstrip cell
 export const FilmCell = memo(function FilmCell({ entry: i, loader, cell, on, types, active, selected, candidate, doubleOpens }: {
@@ -312,7 +320,7 @@ export const FilmCell = memo(function FilmCell({ entry: i, loader, cell, on, typ
                     + `${i.rating || i.rejected ? " rated" : ""}${selected ? " selected" : ""}`
                     + `${candidate ? " candidate" : ""}`}
          style={cell}
-         title={i.filename} data-imgid={i.imgid} onClick={(e) => {
+         {...nameProps(i.filename)} data-imgid={i.imgid} onClick={(e) => {
            if (clickGuard.current.click(e.detail)) return;
            on.current!.onPick(i, e);
          }}
@@ -366,7 +374,7 @@ export const KnownCell = memo(function KnownCell({ entry: i, loader, cell, open,
 }) {
   return (
     <div className={`thumb known${i.rejected ? " rejected" : ""}${i.rating || i.rejected ? " rated" : ""}`} style={cell}
-         title={i.filename} data-known={knownKey(i)} onClick={() => { if (!doubleOpens) open.current!(i, false); }}
+         {...nameProps(i.filename)} data-known={knownKey(i)} onClick={() => { if (!doubleOpens) open.current!(i, false); }}
          onDoubleClick={() => { if (doubleOpens) open.current!(i, true); }}>
       <div className="thumb-head">
         <span className="thumb-name">{i.filename.replace(/\.[^.]+$/, "")}</span>
@@ -392,7 +400,7 @@ export const KnownCell = memo(function KnownCell({ entry: i, loader, cell, open,
 export const GhostCell = memo(function GhostCell({ path, cell }: { path: string; cell: React.CSSProperties }) {
   const name = baseName(path);
   return (
-    <div className="thumb ghost" style={cell} title={name}>
+    <div className="thumb ghost" style={cell} {...nameProps(name)}>
       <div className="thumb-head">
         <span className="thumb-name">{name.replace(/\.[^.]+$/, "")}</span>
         <span className="thumb-type">{(name.match(/\.([^.]+)$/)?.[1] ?? "").toUpperCase()}</span>

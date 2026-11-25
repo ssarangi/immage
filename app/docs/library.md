@@ -364,6 +364,23 @@ beside the type once the photo is edited. Hover over it to see its rating,
 labels and reject button. Once a photo is rated or rejected, those show all
 the time.
 
+Rest the pointer on a thumbnail for about half a second and a details card
+appears beside it: the file name with its type, virtual copy and edited
+marks, the rating, labels and reject flag, when it was taken, the exposure
+(focal length, aperture, shutter speed, ISO and compensation), the camera and
+lens, the pixel size with the folder, the people in it and a closed-eyes note
+when Faces is on, its keywords, its Auto Cull verdict and reason when a cull is
+under review, and the file it is paired with. The card only shows what Immage
+already holds, so it reads no file and never slows scrolling; a photo from
+Immich shows what Immich supplies and says so. It never covers the photo it
+describes and never blocks a click or the stars. Moving to the next thumbnail
+shows its card after a moment, and scrolling, a click, a drag, a right-click,
+Escape or leaving the grid closes it. In the grid, **I** shows or hides the
+card for the photo under the pointer, or the open photo, with no wait. Turn
+it off, or change the wait (0.3, 0.6, 1 or 1.5 s), under Preferences > General >
+Library > **Show photo details on hover**; with it off the thumbnails show the
+file name as a plain tooltip again.
+
 Thumbnails load in the background and prioritize the photos currently visible
 in the grid or filmstrip. Scrolling changes that priority; renders already
 running finish before the newly visible photos use their slots.
