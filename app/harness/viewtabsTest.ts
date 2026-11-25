@@ -76,12 +76,12 @@ export async function runViewTabsTest(h: H) {
   key("Home"); await frames(); const afterHome = (document.activeElement as HTMLElement).dataset.view;
   const hadFocusStops = stops();
   if (tabStops !== 1 || hadFocusStops !== 1) fail.push(`tab stops: ${tabStops}, ${hadFocusStops}`);
-  if (afterRight !== "grid" || selectedAfter !== "grid") fail.push(`Arrow went to ${afterRight}, selected ${selectedAfter}`);
-  if (afterEnd !== "scenes" || afterHome !== "edit") fail.push(`End ${afterEnd}, Home ${afterHome}`);
+  if (afterRight !== "edit" || selectedAfter !== "edit") fail.push(`Arrow went to ${afterRight}, selected ${selectedAfter}`);
+  if (afterEnd !== "scenes" || afterHome !== "grid") fail.push(`End ${afterEnd}, Home ${afterHome}`);
   h.set({ view: "grid", canScenes: false }); await frames();
   tabs()[1].focus(); key(fwd); await frames();
   const skipped = (document.activeElement as HTMLElement).dataset.view;
-  if (skipped !== "grid") fail.push(`Arrow reached the disabled Scenes tab (${skipped})`);
+  if (skipped !== "edit") fail.push(`Arrow reached the disabled Scenes tab (${skipped})`);
   if (tabs()[2].getAttribute("aria-disabled") !== "true") fail.push("Scenes is not marked disabled");
   tabs()[2].click(); await frames();
   if (tabs().find((t) => t.getAttribute("aria-selected") === "true")?.dataset.view === "scenes") fail.push("a disabled tab was selected by click");

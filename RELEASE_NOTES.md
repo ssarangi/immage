@@ -84,7 +84,7 @@ Improvements
   scroll under the Include subfolders switch and above the Add folder button
   (and the Catalog's progress card), and in Keywording only the Auto-keywords
   chips scroll, under the keyword chips, the input and the group's title row.
-- **View tabs:** the views are now **Edit**, **Grid**, **Scenes** and **People** tabs in the
+- **View tabs:** the views are now **Grid**, **Edit**, **Scenes** and **People** tabs in the
   window's top strip, next to the menus, instead of a small switch in the bottom
   toolbar; they show icons only in a narrow window, and the arrow keys move
   between them. The shortcuts and **View > Scenes** are unchanged.

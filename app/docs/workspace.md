@@ -192,7 +192,7 @@ the photo:
   a dark surround, or **White**, which shows the photo as on a print. L
   steps through them.
 
-The **Edit**, **Grid** and **Scenes** tabs in the top strip, right of the menus (centred
+The **Grid**, **Edit** and **Scenes** tabs in the top strip, right of the menus (centred
 in the strip on macOS), choose the view; in a narrow window they show icons only.
 **Edit** and **Grid** go between the filmstrip and the grid as the rail's
 Library button and G do, and **Scenes** shows the grid as a timeline of bursts. **People** (Shift+P) shows the faces found in your photos; see [People](people.md).

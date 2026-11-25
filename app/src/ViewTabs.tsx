@@ -23,8 +23,8 @@ export type ViewTab = {
 };
 
 export const VIEW_TABS: ViewTab[] = [
-  { id: "edit", label: "viewTabs.edit", title: "viewTabs.editTitle", icon: EditViewIcon, shortcut: "G / Esc" },
   { id: "grid", label: "viewTabs.grid", title: "viewTabs.gridTitle", icon: GridViewIcon, shortcut: "G" },
+  { id: "edit", label: "viewTabs.edit", title: "viewTabs.editTitle", icon: EditViewIcon, shortcut: "G / Esc" },
   { id: "scenes", label: "viewTabs.scenes", title: "viewTabs.scenesTitle", icon: ScenesViewIcon, shortcut: "⇧S", needs: "scenes" },
   { id: "people", label: "viewTabs.people", title: "viewTabs.peopleTitle", icon: PeopleViewIcon, shortcut: "⇧P" },
 ];
