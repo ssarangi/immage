@@ -318,6 +318,10 @@ Improvements
   an Auto-keywords keyword now removes it from that photo only and it is not
   added there again, and for 5 seconds the group's header offers **Undo**
   (also after **Remove all from this photo**) to put it back.
+- **Catalog statistics (command line):** `immage catalog stats` prints the catalog's totals,
+  sources, file types, capture dates (per year and for the last 24 months) and how far
+  metadata, thumbnails, faces and auto-keywords have got, with `--json` for scripts. It
+  only reads the stored catalog and analysis databases: no photo or source is opened.
 
 
 Performance

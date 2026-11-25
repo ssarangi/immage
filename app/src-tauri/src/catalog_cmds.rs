@@ -665,6 +665,50 @@ pub async fn catalog_status(app: AppHandle) -> Result<CatalogStatus, String> {
     .await
 }
 
+/// The Catalog statistics page: totals, sources, capture dates and every analysis's coverage. Read only,
+/// from stored state (catalog_stats.rs); no photo or source is touched.
+#[tauri::command]
+#[specta::specta]
+pub async fn catalog_stats(app: AppHandle) -> Result<CatalogStats, String> {
+    blocking(move || {
+        let cat = catalog(&app)?;
+        let conn = cat.db.read().map_err(|e| e.to_string())?;
+        let state = app.state::<AppState>();
+        let ai = app.state::<crate::pack_cmds::AiState>();
+        let live = crate::catalog_stats::Live {
+            faces_enabled: ai.faces.enabled(),
+            faces_pending: ai.faces_service.progress().pending,
+            tags_enabled: ai.keywords.enabled(),
+            tags_pending: ai.tags_service.status(false).pending,
+            tags_failed: ai.tags_service.failed(),
+            search: Some(state.search_analysis.status(state.analysis_queue.status().paused)),
+            jobs_running: (cat.scans.lock().unwrap().len() + cat.metas.lock().unwrap().len() + cat.thumbs.lock().unwrap().len()) as i64,
+            now: crate::catalog_db::now_s(),
+            schema: SCHEMA_VERSION,
+            db_bytes: std::fs::metadata(&cat.db.path).map(|m| m.len()).unwrap_or(0),
+        };
+        struct App<'a> {
+            faces: &'a crate::faces_store::FaceStore,
+            tags: &'a crate::tags_store::TagStore,
+            policy: crate::faces_service::NetPolicy,
+        }
+        impl crate::catalog_stats::Linked for App<'_> {
+            fn faces(&self, roots: &[String]) -> Option<Vec<crate::faces_store::PathCounts>> {
+                self.faces.counts_under(roots).ok()
+            }
+            fn tags(&self, roots: &[String]) -> Option<Vec<u32>> {
+                self.tags.analysed_under(roots).ok()
+            }
+            fn faces_blocked(&self, root: &str) -> bool {
+                self.policy.blocked(Path::new(root))
+            }
+        }
+        let linked = App { faces: &ai.faces_store, tags: &ai.tags, policy: crate::faces_service::NetPolicy::take(&ai.faces_runtime, &[]) };
+        crate::catalog_stats::aggregate(&conn, &MountTable::current(), &system_uuid_of, &linked, &live)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

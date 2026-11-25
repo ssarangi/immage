@@ -172,6 +172,8 @@ Commands `metadata_start`, `metadata_jobs_active`; events `catalog://metadata-pr
 CLI `immage catalog metadata` and `scan --metadata`. Benchmarks (ignored): `bench_50k`, `raw_samples_header_sizes`
 (`IMMAGE_RAW_SAMPLES`).
 
+Catalog statistics: [catalog_stats.rs](../../src-tauri/src/catalog_stats.rs) (`aggregate`: one read-only pass over `photos` plus `faces_store::counts_under` and `tags_store::analysed_under` by stored path; tests in `catalog_stats_tests.rs`), the typed `catalog_stats` command in catalog_cmds.rs and `immage catalog stats` in catalog_cli.rs.
+
 Catalog thumbnails (C4; notes in notes/catalog-thumbs-notes.md): the job is
 [catalog_thumb_job.rs](../../src-tauri/src/catalog_thumb_job.rs) (`run_thumbnails`: reader and decoder pools, the source
 ladder in `Ctx::fetch`, `write_batch`, checkpoint and resume); the pure part is

@@ -1098,6 +1098,11 @@ impl FaceStore {
         Ok(sets)
     }
 
+    /// Face-scan counts for the photos under each root folder (see `counts_under`).
+    pub fn counts_under(&self, roots: &[String]) -> Result<Vec<PathCounts>, String> {
+        counts_under(&*self.db()?, roots)
+    }
+
     /// Read-only aggregates for the Faces card in Preferences.
     pub fn stats(&self) -> Result<StoreStats, String> {
         let t = self.totals()?;
@@ -1696,6 +1701,39 @@ impl FaceStore {
         self.undo.lock().unwrap().clear();
         Ok(())
     }
+}
+
+/// Photo files scanned for faces under one folder, and what was decided about them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, specta::Type)]
+pub struct PathCounts {
+    /// Files scanned.
+    pub done: u32,
+    /// Files whose scan failed.
+    pub failed: u32,
+    /// Files with at least one face confirmed as an active, named person.
+    pub confirmed: u32,
+    /// Files with faces, none of them confirmed as a named person (rejected faces do not count).
+    pub unreviewed: u32,
+}
+
+/// Counts per root folder, from the paths stored here alone (no file is touched). A root matches the paths
+/// below it: `root/` up to `root0`, the next string after every `root/...`, so the primary key answers it.
+pub fn counts_under(db: &Connection, roots: &[String]) -> Result<Vec<PathCounts>, String> {
+    let e = |e: rusqlite::Error| e.to_string();
+    let mut out = Vec::with_capacity(roots.len());
+    for root in roots {
+        let (lo, hi) = (format!("{}/", root.trim_end_matches('/')), format!("{}0", root.trim_end_matches('/')));
+        let one = |sql: &str| db.query_row(sql, params![lo, hi], |r| r.get::<_, u32>(0)).map_err(e);
+        let done = one("SELECT COUNT(*) FROM photos WHERE status='done' AND path>=?1 AND path<?2")?;
+        let failed = one("SELECT COUNT(*) FROM photos WHERE status='failed' AND path>=?1 AND path<?2")?;
+        let confirmed = one(
+            "SELECT COUNT(DISTINCT f.path) FROM faces f JOIN people p ON p.id=f.person_id
+             WHERE f.state='confirmed' AND p.state='active' AND f.path>=?1 AND f.path<?2",
+        )?;
+        let with_faces = one("SELECT COUNT(DISTINCT path) FROM faces WHERE state<>'rejected' AND path>=?1 AND path<?2")?;
+        out.push(PathCounts { done, failed, confirmed, unreviewed: with_faces.saturating_sub(confirmed) });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -2380,5 +2418,27 @@ mod tests {
         let t = s.totals().unwrap();
         assert_eq!((t.photos, t.faces, t.people, t.groups), (0, 0, 0, 0));
         assert!(s.list_people(true).unwrap().is_empty() && s.can_undo().is_none());
+    }
+
+    #[test]
+    fn counts_under_a_folder_use_stored_paths_and_the_name_state_of_each_photo() {
+        let s = store();
+        let a = scan(&s, "/pics/a.jpg", &[nf(0.1, 0.1), nf(0.5, 0.9)]);
+        let b = scan(&s, "/pics/sub/b.jpg", &[nf(0.1, 0.2)]);
+        scan(&s, "/pics/c.jpg", &[]);
+        scan(&s, "/pics2/d.jpg", &[nf(0.1, 0.3)]);
+        s.put_failure("/pics/e.jpg", "fp", "m1", "failed", "bad file").unwrap();
+        let ann = s.create_person("Ann", &[a[0]]).unwrap();
+        s.reject_faces(&[b[0]]).unwrap();
+        let c = s.counts_under(&["/pics".to_string(), "/pics/".to_string(), "/nowhere".to_string(), "/pics2".to_string()]).unwrap();
+        // a.jpg is named by one of its two faces; b.jpg has only a rejected face; c.jpg has none; the sibling folder is not under /pics
+        assert_eq!(c[0], PathCounts { done: 3, failed: 1, confirmed: 1, unreviewed: 0 });
+        assert_eq!(c[1], c[0], "a trailing slash names the same folder");
+        assert_eq!(c[2], PathCounts::default());
+        assert_eq!(c[3], PathCounts { done: 1, failed: 0, confirmed: 0, unreviewed: 1 });
+        // an ignored person is not a name
+        s.set_ignored(ann, true).unwrap();
+        let c = s.counts_under(&["/pics".to_string()]).unwrap();
+        assert_eq!((c[0].confirmed, c[0].unreviewed), (0, 1));
     }
 }

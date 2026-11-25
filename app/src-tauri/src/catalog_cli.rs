@@ -369,6 +369,7 @@ Commands:
   thumbnails [<source>...|--all]  Make small thumbnails of photos whose metadata is read (see below)
   rescan <source>               Same as scan, for a source that is already indexed
   status [<source>] [--watch]   What the catalog holds and what is running
+  stats                         Totals, capture dates and analysis coverage, as in Statistics > Catalog (read only)
   verify [--deep] [--fix]       Check the catalog's integrity (read only; --fix repairs the catalog only)
 
 Options:
@@ -384,6 +385,16 @@ Exit codes: 0 ok, 1 failure, 2 usage, 3 catalog problem, 4 source unreachable,
 5 finished but partial, 130 interrupted (safe to rerun).
 
 Example: immage catalog add-source /mnt/photos/2023 --index
+";
+
+const HELP_STATS: &str = "\
+Usage: immage catalog stats [--json] [--db FILE|--catalog DIR]
+What Statistics > Catalog shows: photos, bytes and file types, each source, the capture range and the
+photos per year and month, and how far metadata, thumbnails, faces and keywords have got. Read only,
+from catalog.sqlite and the paths stored in faces.sqlite and tags.sqlite beside it; no photo or source is
+opened, and a source is online or offline as of the mount table. Faces and keywords show \"unknown\" when
+their database is not beside the catalog. Search analysis needs the running app and is not shown.
+Example: immage catalog stats --json
 ";
 
 const HELP_ADD: &str = "\
@@ -478,6 +489,7 @@ pub fn run(raw: Vec<String>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             "metadata" => HELP_METADATA,
             "thumbnails" => HELP_THUMBNAILS,
             "bench" => HELP_BENCH,
+            "stats" => HELP_STATS,
             _ => HELP,
         });
         return EXIT_OK;
@@ -490,6 +502,7 @@ pub fn run(raw: Vec<String>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         "rescan" => cmd_scan(&args, &mut o, true),
         "metadata" => cmd_metadata(&args, &mut o),
         "status" => cmd_status(&args, &mut o),
+        "stats" => cmd_stats(&args, &mut o),
         "verify" => cmd_verify(&args, &mut o),
         "thumbnails" => cmd_thumbnails(&args, &mut o),
         "bench" => cmd_bench(&args, &mut o),
@@ -1383,6 +1396,105 @@ fn status_once(args: &Args, o: &mut Out) -> i32 {
     if attention.is_empty() { EXIT_OK } else { EXIT_PARTIAL }
 }
 
+/// Opens an analysis database beside the catalog without creating or changing it.
+fn open_sibling(path: &Path, name: &str) -> Option<rusqlite::Connection> {
+    let file = path.parent()?.join(name);
+    if !file.is_file() {
+        return None;
+    }
+    rusqlite::Connection::open_with_flags(file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()
+}
+
+struct Siblings {
+    faces: Option<rusqlite::Connection>,
+    tags: Option<rusqlite::Connection>,
+}
+impl crate::catalog_stats::Linked for Siblings {
+    fn faces(&self, roots: &[String]) -> Option<Vec<crate::faces_store::PathCounts>> {
+        crate::faces_store::counts_under(self.faces.as_ref()?, roots).ok()
+    }
+    fn tags(&self, roots: &[String]) -> Option<Vec<u32>> {
+        crate::tags_store::analysed_under(self.tags.as_ref()?, roots).ok()
+    }
+    fn faces_blocked(&self, _root: &str) -> bool {
+        false
+    }
+}
+
+fn pipe_line(label: &str, p: &crate::typed_catalog::StatsPipeline) -> String {
+    if !p.known {
+        return format!("{label:<10} unknown{}", if p.enabled { "" } else { " (off)" });
+    }
+    let mut l = format!(
+        "{label:<10} {} done, {} pending, {} not scanned, {} failed",
+        fmt_n(p.done as u64), fmt_n(p.pending as u64), fmt_n(p.not_scanned as u64), fmt_n(p.failed as u64)
+    );
+    if p.skipped_network > 0 {
+        l.push_str(&format!(", {} skipped (network)", fmt_n(p.skipped_network as u64)));
+    }
+    if let (Some(c), Some(u)) = (p.confirmed, p.unreviewed) {
+        l.push_str(&format!("   ({} confirmed, {} unreviewed)", fmt_n(c as u64), fmt_n(u as u64)));
+    }
+    l
+}
+
+fn cmd_stats(args: &Args, o: &mut Out) -> i32 {
+    let path = args.db_path();
+    let conn = match CatalogDb::reader(&path) {
+        Ok(c) => c,
+        Err(e) => return catalog_error(o, &e),
+    };
+    let linked = Siblings { faces: open_sibling(&path, "faces.sqlite"), tags: open_sibling(&path, "tags.sqlite") };
+    let live = crate::catalog_stats::Live {
+        faces_enabled: linked.faces.is_some(),
+        tags_enabled: linked.tags.is_some(),
+        now: crate::catalog_db::now_s(),
+        schema: conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap_or(0),
+        db_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+        ..Default::default()
+    };
+    let s = match crate::catalog_stats::aggregate(&conn, &MountTable::current(), &system_uuid_of, &linked, &live) {
+        Ok(s) => s,
+        Err(e) => {
+            o.warn(e);
+            return EXIT_FAIL;
+        }
+    };
+    if o.json {
+        o.data(&serde_json::to_value(&s).unwrap_or(Value::Null));
+        return EXIT_OK;
+    }
+    let n = |v: i64| fmt_n(v.max(0) as u64);
+    let t = &s.totals;
+    o.say(format!("Catalog  {}   schema {}   {}", path.display(), s.schema, fmt_mb(s.db_bytes)));
+    o.say(format!("Photos   {} ({}), {} missing   {} sources ({} online, {} offline)", n(t.photos), fmt_mb(t.bytes as u64), n(t.missing), t.sources, t.online, t.offline));
+    o.say(format!(
+        "Types    {} raw ({}), {} jpeg ({}), {} other ({})",
+        n(t.raw), fmt_mb(t.raw_bytes as u64), n(t.jpeg), fmt_mb(t.jpeg_bytes as u64), n(t.other), fmt_mb(t.other_bytes as u64)
+    ));
+    let ym = |ts: Option<i64>| ts.map_or("-".to_string(), |t| {
+        let (y, m) = crate::catalog_stats::ym_of(t);
+        format!("{y}-{m:02}")
+    });
+    let tm = &s.time;
+    o.say(format!("Taken    {} to {}, {} without a date, {} with an implausible date", ym(tm.oldest), ym(tm.newest), n(tm.undated), n(tm.odd_dates)));
+    o.say(format!("Added    {} in the last 7 days, {} in the last 30", n(tm.added_7d), n(tm.added_30d)));
+    o.say(format!("Years    {}", tm.years.iter().map(|y| format!("{} {}", y.year, y.photos)).collect::<Vec<_>>().join(", ")));
+    o.say(format!("Months   {}", tm.months.iter().map(|m| format!("{}-{:02} {}", m.year, m.month, m.photos)).collect::<Vec<_>>().join(", ")));
+    let p = &s.pipelines;
+    o.say(pipe_line("Metadata", &p.metadata));
+    o.say(pipe_line("Thumbs", &p.thumbnails));
+    o.say(pipe_line("Faces", &p.faces));
+    o.say(pipe_line("Keywords", &p.keywords));
+    for r in &s.sources {
+        o.say(format!(
+            "Source {} \"{}\": {}, {} photos ({}), {} raw {} jpeg {} other, last scan {}",
+            r.id, r.name, r.state, n(r.photos), fmt_mb(r.bytes as u64), n(r.raw), n(r.jpeg), n(r.other), fmt_ago(r.last_scan)
+        ));
+    }
+    EXIT_OK
+}
+
 fn cmd_verify(args: &Args, o: &mut Out) -> i32 {
     let fix = args.flag("--fix");
     let path = args.db_path();
@@ -1982,5 +2094,22 @@ mod hygiene_tests {
         let e = CatalogError::Network("/mnt/nas/catalog.sqlite is on a network share".into());
         assert_eq!(catalog_error(&mut o, &e), EXIT_USAGE);
         assert!(String::from_utf8(err).unwrap().contains("local disk"));
+    }
+
+    #[test]
+    fn stats_prints_text_and_json_from_an_empty_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(CatalogDb::open(&dir.path().join("catalog.sqlite")).unwrap());
+        let db = dir.path().join("catalog.sqlite").to_string_lossy().into_owned();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(run(vec!["stats".into(), "--db".into(), db.clone()], &mut out, &mut err), EXIT_OK);
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("Photos   0") && text.contains("Faces      unknown"), "{text}");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(run(vec!["stats".into(), "--json".into(), "--db".into(), db], &mut out, &mut err), EXIT_OK);
+        let v: Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(v["totals"]["photos"], 0);
+        assert_eq!(v["time"]["months"].as_array().unwrap().len(), 24);
+        assert_eq!(v["pipelines"]["faces"]["known"], false);
     }
 }

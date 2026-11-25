@@ -122,6 +122,11 @@ impl TagStore {
         self.db.lock().map_err(|_| "tag store lock poisoned".to_string())
     }
 
+    /// How many photos under each root folder have a stored result (see `analysed_under`).
+    pub fn analysed_under(&self, roots: &[String]) -> Result<Vec<u32>, String> {
+        analysed_under(&*self.db()?, roots)
+    }
+
     /// Whether this exact file has been analysed by this model version.
     pub fn is_current(&self, path: &str, fingerprint: &str, model: &str) -> Result<bool, String> {
         self.db()?
@@ -378,6 +383,18 @@ impl TagStore {
     }
 }
 
+/// Photos with a stored result below each root folder, from the stored paths alone: `root/` up to `root0`.
+pub fn analysed_under(db: &Connection, roots: &[String]) -> Result<Vec<u32>, String> {
+    roots
+        .iter()
+        .map(|root| {
+            let root = root.trim_end_matches('/');
+            db.query_row("SELECT COUNT(*) FROM tag_photos WHERE path>=?1 AND path<?2", params![format!("{root}/"), format!("{root}0")], |r| r.get(0))
+                .map_err(|e| e.to_string())
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,5 +549,14 @@ mod tests {
         // representatives: own results with a hash in that folder only
         let reps = s.representatives("/d", "m").unwrap();
         assert_eq!(reps.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["/d/b.jpg"]);
+    }
+
+    #[test]
+    fn analysed_counts_are_per_folder_and_do_not_leak_into_a_sibling() {
+        let s = store();
+        for p in ["/d/a.jpg", "/d/sub/b.jpg", "/d2/c.jpg"] {
+            s.put(p, "f", "m", &tags(&[("x", 0.9)]), 1).unwrap();
+        }
+        assert_eq!(s.analysed_under(&["/d".into(), "/d2".into(), "/d/".into(), "/zzz".into()]).unwrap(), [2, 1, 2, 0]);
     }
 }

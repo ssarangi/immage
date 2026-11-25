@@ -44,6 +44,11 @@ export const commands = {
 	jobsActive: () => __TAURI_INVOKE<Progress[]>("jobs_active"),
 	catalogStatus: () => __TAURI_INVOKE<CatalogStatus>("catalog_status"),
 	/**
+	 *  The Catalog statistics page: totals, sources, capture dates and every analysis's coverage. Read only,
+	 *  from stored state (catalog_stats.rs); no photo or source is touched.
+	 */
+	catalogStats: () => __TAURI_INVOKE<CatalogStats>("catalog_stats"),
+	/**
 	 *  The folders under each of `parents` ("" is the source's root) with their photo counts, from the
 	 *  catalog alone: it never touches the source's path. `generation` is the one the last reply gave;
 	 *  while nothing about the source moved the reply is `unchanged`.
@@ -819,6 +824,26 @@ export type CaptureTimeUpdate = {
 
 export type CaptureTimesReply = {
 	updates: CaptureTimeUpdate[],
+};
+
+/**
+ *  Everything the Statistics > Catalog page shows, read from the stored catalog, faces and keyword
+ *  databases and the in-memory job state. No photo, folder or source is touched to make it.
+ */
+export type CatalogStats = {
+	/**  Unix seconds when this was computed. */
+	as_of: number,
+	schema: number,
+	/**  catalog.sqlite on disk. */
+	db_bytes: number,
+	/**  Scan, metadata and thumbnail jobs running now. */
+	jobs_running: number,
+	totals: StatsTotals,
+	/**  Present photos by file extension, most numerous first (at most 24). */
+	types: StatsType[],
+	sources: StatsSource[],
+	time: StatsTime,
+	pipelines: StatsPipelines,
 };
 
 export type CatalogStatus = {
@@ -3058,6 +3083,47 @@ export type StatsFilter = {
 	edited?: boolean | null,
 };
 
+export type StatsMonth = {
+	year: number,
+	/**  1 to 12. */
+	month: number,
+	photos: number,
+};
+
+/**  One analysis over the present photos of the catalog. The counts add up to `total` when `known`. */
+export type StatsPipeline = {
+	/**  The analysis is switched on (metadata and thumbnails always are). */
+	enabled: boolean,
+	/**
+	 *  False when the live count (a service not started, a store that cannot be read) is not available:
+	 *  then only `total` is meaningful.
+	 */
+	known: boolean,
+	total: number,
+	done: number,
+	/**  Waiting or queued. */
+	pending: number,
+	/**  Nothing has looked at them and nothing is queued. */
+	not_scanned: number,
+	failed: number,
+	/**  Photos of network sources the analysis is not allowed to scan (Faces). */
+	skipped_network: number,
+	/**  Faces: scanned photos with a face confirmed as a named person. */
+	confirmed: number | null,
+	/**  Faces: scanned photos with faces but none of them named yet. */
+	unreviewed: number | null,
+	/**  Thumbnails: bytes on disk. */
+	bytes: number,
+};
+
+export type StatsPipelines = {
+	metadata: StatsPipeline,
+	thumbnails: StatsPipeline,
+	faces: StatsPipeline,
+	keywords: StatsPipeline,
+	search: StatsPipeline,
+};
+
 export type StatsReply = StatsResponse | NotModified;
 
 export type StatsRequest = {
@@ -3086,6 +3152,82 @@ export type StatsResponse = {
 export type StatsScope = { kind: "library" } | { kind: "folder"; folder: string; includeSubfolders: boolean } | { kind: "dateRange"; from: string; to: string };
 
 export type StatsSection = "overview" | "cameras" | "lenses" | "exposure" | "time" | "places" | "top";
+
+export type StatsSource = {
+	id: number,
+	name: string,
+	/**  "nas", "drive" or "local". */
+	kind: string,
+	/**  "online", "asleep" or "offline": from the mount table, not a probe. */
+	state: string,
+	/**  The scan state stored for the source (never_indexed, idle, scanning, attention, paused ...). */
+	scan_state: string,
+	enabled: boolean,
+	photos: number,
+	missing: number,
+	bytes: number,
+	raw: number,
+	jpeg: number,
+	other: number,
+	/**  Unix seconds of the last finished scan, if any. */
+	last_scan: number | null,
+	/**  Unix seconds of the last scan that ended complete. The numbers of an offline source are as of this. */
+	as_of: number | null,
+	error: string | null,
+	metadata_done: number,
+	metadata_pending: number,
+	thumbnails_done: number,
+	faces_done: number,
+};
+
+export type StatsTime = {
+	/**  Capture time as unix seconds of the written wall-clock read as UTC, over dated present photos. */
+	oldest: number | null,
+	newest: number | null,
+	/**  Present photos with no capture time (metadata not read yet, or none in the file). */
+	undated: number,
+	/**  Present photos with a capture time before 1990 or after next year: left out of the charts. */
+	odd_dates: number,
+	/**  Photos first found in the last 7 and 30 days (by `discovered_at`). */
+	added_7d: number,
+	added_30d: number,
+	/**  Every year from the oldest to the newest, empty years as zero. */
+	years: StatsYear[],
+	/**  The last 24 months up to the current one, empty months as zero. */
+	months: StatsMonth[],
+};
+
+export type StatsTotals = {
+	/**  Present photos (photos marked missing are counted apart). */
+	photos: number,
+	missing: number,
+	bytes: number,
+	raw: number,
+	jpeg: number,
+	other: number,
+	raw_bytes: number,
+	jpeg_bytes: number,
+	other_bytes: number,
+	sources: number,
+	/**  Sources answering by the stored mount state. */
+	online: number,
+	/**  Sources away or asleep by the stored mount state (nothing is probed). */
+	offline: number,
+};
+
+export type StatsType = {
+	/**  Lower case, no dot. */
+	ext: string,
+	/**  "raw", "jpeg" or "other". */
+	class: string,
+	photos: number,
+	bytes: number,
+};
+
+export type StatsYear = {
+	year: number,
+	photos: number,
+};
 
 export type Status = {
 	queued: number,

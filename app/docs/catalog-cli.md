@@ -238,6 +238,17 @@ for later versions. For now they stop with "not available yet" and exit 2.
   have a thumbnail, are waiting, failed or left for the app, how many thumbnails are
   kept for missing photos, and what needs attention; `--watch` repeats every 2 seconds. Exit 5 means something needs
   attention.
+- `stats` prints what Statistics > Catalog will show: photos, bytes and RAW,
+  JPEG and other counts, each source (online or offline as of the mount table, last
+  scan, size), the oldest and newest capture time, photos without a date, photos
+  added in the last 7 and 30 days, photos per year and per month for the last 24
+  months, and how many photos each of metadata, thumbnails, faces (with how many have a
+  named person) and keywords has finished, still has waiting, has not looked at,
+  failed or skipped. It only reads: `catalog.sqlite` and the stored paths in
+  `faces.sqlite` and `tags.sqlite` beside it (shown as "unknown" if absent). No
+  photo, folder or source is opened or checked, and `--json` prints the same numbers
+  as one document. Search analysis and queued counts need the running app and are not
+  shown here.
 - `verify` checks the database. `--deep` also compares every recorded size and
   time with the files (this reads the volume). `--fix` repairs catalog-side
   problems only.
