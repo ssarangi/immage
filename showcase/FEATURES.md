@@ -1,323 +1,274 @@
-# Immage fork: features built on the `culling-port` branch
+# What I've been building on top of Immage
 
-This is a tour of what has been added to a fork of Immage, written for the original
-author to judge what is worth upstreaming. It is a showcase, not a user guide. The
-user-facing text is in `app/docs/` on the branch.
+I have been working on a fork of Immage for a while, mostly because I shoot a lot of
+bursts (birds, mostly) and keep my library on a NAS, and I kept running into the same
+few problems. This page is a walk through what I added, with recordings, so you can
+tell me which of it you would actually want in Immage and which you would not.
 
-Everything below was run in the real app against a development library. Where a recording
-is out of date, or a claim is not fully verified, the section says so. The photos shown are
-a 250-frame bird shoot and a folder of public-domain official portraits used as the face
-demo.
+Everything here was run in the real app. The photos are a 250-frame bird shoot of mine
+and a folder of public-domain official portraits for the face demos. Where something is
+rough or I haven't tested it, I say so in the section.
+
+Short version of what I'd like to propose: **Auto Cull first, on its own, on top of
+0.49.0.** It's the smallest piece, it doesn't need any model download, and it's the one
+I use most. The rest can wait until you've seen that.
 
 ## Contents
 
-1. [Grid overview](#grid-overview)
-2. [Auto Cull](#auto-cull)
-3. [Scenes](#scenes)
-4. [Statistics and the Catalog tab](#statistics-and-the-catalog-tab)
-5. [People (faces)](#people-faces)
-6. [Gemini critique](#gemini-critique)
-7. [Gemini natural-language search](#gemini-natural-language-search)
-8. [Auto keywords](#auto-keywords)
-9. [Also in this branch](#also-in-this-branch)
-10. [What we would like to upstream first](#what-we-would-like-to-upstream-first)
-11. [What is not done / known limits](#what-is-not-done--known-limits)
+1. [Auto Cull](#auto-cull)
+2. [Scenes](#scenes)
+3. [Statistics and the Catalog tab](#statistics-and-the-catalog-tab)
+4. [People](#people)
+5. [Gemini critique](#gemini-critique)
+6. [Searching in plain words](#searching-in-plain-words)
+7. [Auto keywords](#auto-keywords)
+8. [Smaller things](#smaller-things)
+9. [What I'd send first](#what-id-send-first)
+10. [What isn't done](#what-isnt-done)
 
-Videos are linked as poster stills; click one to play the mp4 (GitHub plays it in the
-browser, or download it).
+The videos are linked as poster images. Click one and the mp4 opens, or download it.
 
-## Grid overview
-
-The branch keeps Immage's layout and adds to it: the Find column, the Catalog card, a
-Scenes and a People tab next to Grid and Edit, and an Auto Cull button in the bottom
-toolbar. This screenshot is the grid on the 250-photo bird shoot.
-
-![The grid on a 250-photo shoot](media/image-01-grid.png)
+![The grid on the 250-photo shoot](media/image-01-grid.png)
 
 ## Auto Cull
 
-**What it does.** Measures every photo in the open folder (sharpness, focus, exposure),
-groups look-alikes into sets, and proposes a keeper per set, rejects for blurry frames and
-for worse duplicates, and a share of the keepers as highlights. Nothing changes until you
-press Apply, and Apply can be undone.
+After a burst of birds in flight I'm left with a few thousand frames that are nearly the
+same, and rating them one at a time is the slowest part of the job. Auto Cull is a first
+pass. It measures sharpness, focus and exposure, groups look-alikes into sets, picks the
+best frame of each set, and marks blurry frames and worse duplicates as rejects. A share
+of the keepers (15% by default) get flagged as highlights.
 
-**Why a DAM needs it.** A burst shoot of birds or sport leaves thousands of near-identical
-frames. Rating them by hand is the slowest part of the job. A first pass that is explainable
-("blurry", "duplicate of a better frame") and reversible lets the photographer review
-decisions instead of making all of them.
+The part I care about most is that nothing happens until you press Apply, every verdict
+comes with a reason you can read ("duplicate of a better frame", "blurry"), and Apply can
+be undone. Apply uses darktable's own reject flag, star rating and color label, so the
+result shows up in the filmstrip and in Find and ends up in the XMP sidecars. Nothing is
+moved or deleted, and no network is involved.
 
-**How it works / where data lives.** All analysis is local; no network and no Gemini is
-needed. Apply uses darktable's own reject flag, star rating and color label, so decisions
-show in the filmstrip and Find and are written to the XMP sidecars; nothing is moved or
-deleted. Sessions and measured scores are in `cull.sqlite` in the app's runtime folder.
+On the 250-photo run it kept 126, rejected 124 and found 21 sets. Apply wrote 124
+sidecars, and Undo put every rating and flag back the way it was.
 
-**Status.** Built and live-tested. On the 250-photo run: 126 keep, 124 reject, 21 sets;
-Apply wrote 124 sidecars and Undo restored ratings and flags. See the limits below for what
-was not tested.
+Two of the recordings below are from my fork's older layout, where the review sits in
+Find's slot and is too busy. I redid it for 0.49.0 (own card, one filter list, a footer
+with Apply and Undo) and that's the last video here. If you only watch one, watch that
+one.
 
-**About the two recordings below.** Videos 01 and 02 were recorded on the fork's older
-review layout (the review is a Cull panel in Find's slot). The current design is the one in
-video 10, recorded on the separate branch `autocull-upstream`, which is based on upstream
-release 0.49.0 and has only Auto Cull in it. If you only watch one, watch video 10.
-
-### Setup and run (older fork layout)
+**Setup and run (older layout)**
 
 [![Auto Cull setup and run](media/poster-01.png)](media/video-01-auto-cull-setup-and-run.mp4)
 
-[Watch: Auto Cull setup and run (0:22, 579 KB)](media/video-01-auto-cull-setup-and-run.mp4)
+[Watch it (0:22, 579 KB)](media/video-01-auto-cull-setup-and-run.mp4)
 
-The setup window (shoot type, how many duplicates to reject, highlight share, blur
-threshold, face options) and a run that continues in the activity line while you browse.
-
-### Review (older fork layout)
+**Review (older layout)**
 
 [![Auto Cull review](media/poster-02.png)](media/video-02-auto-cull-review.mp4)
 
-[Watch: Auto Cull review (0:30, 884 KB)](media/video-02-auto-cull-review.mp4)
+[Watch it (0:30, 884 KB)](media/video-02-auto-cull-review.mp4)
 
-Filtering the grid by Duplicates, Blurry and Rejected, then opening a photo to see why it
-was kept (sharpness, focus and exposure scores, Keep / Reject / Make best buttons).
-
-### Walkthrough on the 0.49 branch (current design)
+**Walkthrough on the 0.49.0 branch**
 
 [![Auto Cull walkthrough on 0.49](media/poster-10.png)](media/video-10-auto-cull-walkthrough.mp4)
 
-[Watch: Auto Cull walkthrough on the 0.49 branch (2:04, 2.3 MB)](media/video-10-auto-cull-walkthrough.mp4)
+[Watch it (2:04, 2.3 MB)](media/video-10-auto-cull-walkthrough.mp4)
 
-The review lives in its own Auto Cull card in the Library column with one Show list and a
-sticky Apply footer, badges on the thumbnails (Keep green, Reject red, Best amber), a
-lightbox with override buttons, Apply, and the thumbnails of rejected photos dimmed after it.
+This one runs through the whole thing: the two stub rows in the Culling card opening the
+setup dialog, a run, filtering by Keep / Reject / Blurry / Duplicates / Highlights,
+opening a photo to see why it was kept, overriding one, then Apply and Undo.
+
+On the 0.49.0 branch I also dropped SQLite for this feature. A cull is a small JSON file
+in the app data folder and the per-photo measurements live in the existing disk cache,
+so it adds no database. (My fork still uses SQLite in a few places because it has a
+catalog; I know that may not fit Immage today.)
 
 ## Scenes
 
-**What it does.** A timeline view that shows the folder as moments instead of a wall of
-thumbnails. A new scene starts after a gap of more than 60 seconds, or when the frame looks
-different from the recent ones; a gap of over 20 minutes or a new day starts a new block.
-Each scene is a card with its best frame, frame count and quality score. A scene can be
-accepted or rejected as a whole.
+A wedding or a day in a hide is thousands of frames but only a few hundred moments.
+Scenes shows a folder as a timeline of moments instead of a wall of thumbnails. A new
+scene starts after a gap of more than a minute or when the picture changes a lot, and
+each card shows its best frame, how many frames it has and a quality score. You can
+accept or reject a scene as a whole, or drill into it.
 
-**Why a DAM needs it.** A wedding or a day at a wildlife hide is thousands of frames that
-are really a few hundred moments. Deciding per moment, then drilling into only the moments
-that matter, matches how people think about a shoot.
+It reads capture times and the thumbnails the grid already has, so no photo is opened
+and a network drive isn't read a second time. Nothing is moved, renamed or deleted.
+Accepting a frame writes a green color label.
 
-**How it works / where data lives.** Grouping uses capture time and the thumbnails the grid
-already made, so no photo is opened and a network drive is not read again. It never moves,
-renames or deletes a photo. Scene hashes, accepted frames and split/merge overrides are in
-`scenes.sqlite`; Accept writes a green color label (optionally one star).
-
-**Status.** Built and live-tested. Measured on 20,000 synthetic thumbnails: cold 6.1 s with
-4 workers, warm about 0.1 s. Not measured on a real 20,000-photo library.
+I timed it on 20,000 synthetic thumbnails: 6.1 seconds the first time, about 0.1
+seconds after that. I haven't measured a real 20,000-photo library yet, and the cold
+time is slower than I wanted.
 
 [![Scenes](media/poster-03.png)](media/video-03-scenes.mp4)
 
-[Watch: Scenes (0:20, 321 KB)](media/video-03-scenes.mp4)
+[Watch it (0:20, 321 KB)](media/video-03-scenes.mp4)
 
 ## Statistics and the Catalog tab
 
-**What it does.** A full-window overlay that answers questions about the whole library:
-cameras and lenses, exposure, time, places, top-rated images and people, with every chart
-acting as a filter on the others. The Catalog tab covers the library itself rather than the
-photos: how far each background job (metadata, thumbnails, faces, keywords, search) has got,
-photos per source, file types, and when each source was last scanned.
+A full-window page that answers questions about the whole library: which cameras and
+lenses, what exposures, when, where, which frames made the cut. Every chart filters the
+others, and it all comes from the local search cache.
 
-**Why a DAM needs it.** With a library on a NAS that is partly indexed, the first question
-is "what is in there, and how much of it has the app actually looked at?" The Catalog tab
-answers that without touching the NAS; the other tabs answer "which body or lens gives me
-the most keepers?"
+The Catalog tab is the part I wanted most for the NAS. With a big library that's only
+partly indexed, the first question is "what's in there, and how much of it has the app
+looked at?" That tab shows how far each background job has got (metadata, thumbnails,
+faces, keywords, search), photos per source, file types and when each source was last
+scanned. It never touches the NAS to do that; it reads state the app already stored.
 
-**How it works / where data lives.** Read only. The photo tabs aggregate the local search
-cache; the Catalog tab reads `catalog.sqlite`, `faces.sqlite` and `tags.sqlite`. It never
-stats, lists or opens a photo file, and offline sources come from stored state, not a fresh
-probe.
-
-**Status.** Built and live-tested for the Catalog tab. In this recording the Cameras and Top
-images tabs include the development fixture data (the gradient and noise thumbnails are
-placeholder images, not photos); the Catalog tab shows the real 9,453-photo network catalog.
+A caveat on the recording: the Cameras and Top images tabs here are showing my dev
+fixture data, which is why you see gradient and noise thumbnails. Only the Catalog tab
+is real, from a 9,453-photo network catalog.
 
 [![Statistics](media/poster-04.png)](media/video-04-statistics.mp4)
 
-[Watch: Statistics incl. the Catalog tab (0:36, 705 KB)](media/video-04-statistics.mp4)
+[Watch it (0:36, 705 KB)](media/video-04-statistics.mp4)
 
-## People (faces)
+## People
 
-**What it does.** Finds faces in the open folder or the whole Catalog, groups look-alikes
-into unnamed groups, and lets you name a group in one step, merge, ignore or confirm. Named
-people appear on the photo (a named face always shows its name, an unnamed one on hover), in
-a person card in the Library column, and as a Find filter. It is off until you turn it on
-and consent.
+"Find every photo of this person" is what people ask for after a family event, and
+keywording by hand doesn't scale. People finds faces in a folder or the whole catalog,
+groups similar ones into unnamed groups, and lets you name a group once instead of
+tagging photo by photo. You can also merge, ignore or confirm groups. Named people show
+on the photo itself (a named face always shows its name, an unnamed one on hover), in a
+card in the Library column, and as a Find filter.
 
-**Why a DAM needs it.** "Find every photo of X" is the most common request after a family
-event or a commissioned shoot, and keyword by hand does not scale. Grouping first and
-naming once is far cheaper than tagging photo by photo.
+It is off until you turn it on and agree to it. Everything runs on your machine: YuNet
+for detection and SFace for matching, about 39 MB, through the engine's ONNX runtime.
+Face data counts as biometric, so it only lives in `faces.sqlite` in the app data
+folder. Nothing goes into photos or sidecars, nothing is uploaded, and one button
+deletes all of it.
 
-**How it works / where data lives.** Everything runs locally: YuNet detection and SFace
-embeddings (about 39 MB) run through the engine's ONNX runtime. Face data is biometric, so it
-is stored only in `faces.sqlite` in the app data folder; nothing is written to photos or
-sidecars, nothing is uploaded, and one button deletes all of it. It is also an optional
-Backup component.
+I've only tested this on the small public-domain folder you see here, not on a large
+personal library. I haven't verified the model download URLs and pins online, so those
+need checking before anything ships. The closed-eyes detection is experimental and off.
 
-**Status.** Built and live-tested on the public-domain portrait folder shown here. The model
-download URLs and commit pins were not checked online from the build environment (see the
-limits). The closed-eyes verdict is experimental.
-
-### Scan
+**Scanning**
 
 [![People scan](media/poster-05.png)](media/video-05-people-scan.mp4)
 
-[Watch: People scan (0:40, 190 KB)](media/video-05-people-scan.mp4)
+[Watch it (0:40, 190 KB)](media/video-05-people-scan.mp4)
 
-The scan strip with progress and time left; faces gather into unnamed groups as it runs.
-
-### Naming
+**Naming a group**
 
 [![People naming](media/poster-06.png)](media/video-06-people-naming.mp4)
 
-[Watch: People naming (0:26, 146 KB)](media/video-06-people-naming.mp4)
-
-Naming a group of 7 faces. The other groups stay as they are; Undo is offered.
-
-### Screenshots
+[Watch it (0:26, 146 KB)](media/video-06-people-naming.mp4)
 
 Unnamed groups after the scan:
 
 ![Unnamed face groups](media/image-02-people-groups.png)
 
-The groups after naming, with counts per person:
+After naming, with counts per person:
 
 ![Named people](media/image-03-people-named.png)
 
-The grid afterwards, with the People card in the Library column listing the faces of the
-selected photo:
+The People card in the Library column, listing the faces in the selected photo:
 
 ![Person card in the Library column](media/image-04-people-card.png)
 
-The face-boxes-on-photo screenshot (names drawn on the faces in the editor) was left out of
-this document because it showed a local file path. The behavior is covered by the
-description above.
+(I left out the screenshot of names drawn on the faces in the editor because it showed
+a path on my machine.)
 
 ## Gemini critique
 
-**What it does.** Asks Google Gemini for an honest critique of one photo: a headline, a
-short summary, and numbered regions on the picture split into "What works" and "What to
-improve". Hovering a row outlines its region on the photo; clicking pins it.
+Sometimes a frame is technically sharp and still feels weak, and I can't tell why. This
+asks Gemini for a plain critique of one photo: a headline, a short summary, and numbered
+regions on the picture under "What works" and "What to improve". Hovering a row outlines
+its region and clicking pins it. It's a second opinion and it never decides anything.
 
-**Why a DAM needs it.** Photographers rarely get plain feedback on a frame, and when culling
-you want to know why a technically sharp frame still feels weak (here, a branch crossing the
-bird's face). It is a second opinion, not a score that decides anything.
+It is opt-in. You need your own Gemini API key, which goes in the OS keychain and not in
+settings, plus a switch in Preferences. The only thing sent to Google is that one
+photo's preview, a JPEG of at most 1024 pixels on the long side, with no metadata or
+path. Answers are cached locally so looking again sends nothing, and if one model is
+overloaded it tries the next. Nothing is written to XMP.
 
-**How it works / where data lives.** Opt-in: it needs your own Gemini API key, stored in the
-OS keychain (never in settings), and a switch in Preferences. Only the photo's preview, a
-JPEG of at most 1024 px on the long edge, is sent to Google; no metadata, path or other
-photo. Answers are cached on this computer in `gemini-critiques.sqlite`, keyed by file, size,
-modified time and prompt version, so a repeat view sends nothing. If one model is overloaded
-it tries the next. Nothing is written to XMP.
-
-**Status.** Built and live-tested with a real key (the footer in the screenshot names the
-model that answered). Quality of the critique is Gemini's; we did not evaluate it
-systematically.
+I haven't evaluated the quality of the critiques in any systematic way. That's Gemini's
+doing, not mine.
 
 [![Gemini critique](media/poster-07.png)](media/video-07-gemini-critique.mp4)
 
-[Watch: Gemini critique (0:40, 745 KB)](media/video-07-gemini-critique.mp4)
+[Watch it (0:40, 745 KB)](media/video-07-gemini-critique.mp4)
 
 ![A critique with numbered regions](media/image-06-gemini-critique.png)
 
-## Gemini natural-language search
+## Searching in plain words
 
-**What it does.** A box in Find, "Describe the photos in words": type a sentence such as
-"photos with 4 stars or more taken at ISO 1000 or higher" and Gemini turns it into Find
-filters (rating, edited, RAW, keywords, dates, color label, camera or lens). The line under
-the box says what it understood and lists anything Find has no filter for as not applied.
+Nobody remembers the exact combination of filters, and keywords are never complete.
+There's a box in Find, "Describe the photos in words". Type something like "photos with
+4 stars or more taken at ISO 1000 or higher" and Gemini turns it into ordinary Find
+filters. A line underneath says what it understood and lists anything Find has no
+filter for as not applied.
 
-**Why a DAM needs it.** Nobody remembers the exact filter combination, and keywords are
-never perfect. Typing the question the way you would ask a person works without a
-well-kept keyword set, and the result is ordinary Find filters you can read and adjust.
-
-**How it works / where data lives.** Only the sentence and today's date are sent to Gemini;
-it never sees the catalog and cannot run queries. It returns filter values that Find applies
-locally. Same key and switch as the critique.
-
-**Status.** Built and live-tested. In the recording the sentence becomes a 4-plus-star
-filter and the grid narrows from 250 to 6 photos. Complex questions can map only partly.
+Only the sentence and today's date go to Gemini. It never sees the catalog and can't
+run queries; it hands back filter values and Find applies them locally. Same key and
+switch as the critique. In the recording that sentence narrows 250 photos to 6. Longer
+questions sometimes only map partly, and the line underneath tells you when.
 
 [![Gemini search](media/poster-08.png)](media/video-08-gemini-search.mp4)
 
-[Watch: Gemini natural-language search (0:20, 323 KB)](media/video-08-gemini-search.mp4)
+[Watch it (0:20, 323 KB)](media/video-08-gemini-search.mp4)
 
 ![The sentence turned into a Find filter](media/image-07-gemini-search.png)
 
 ## Auto keywords
 
-**What it does.** Adds keywords for what is in each photo ("bird", "branch", "woman",
-"meeting") using the RAM++ tagging model. They appear in the Keywording card under a
-separate Auto-keywords line, apart from your own, and the hover card on a thumbnail shows
-them too. They are real keywords, so Find and other programs see them.
+Big libraries never get fully keyworded, so keyword search misses photos. This adds
+keywords for what's in each photo ("bird", "branch", "woman", "meeting") using the RAM++
+tagging model. They're real keywords, so Find and other programs see them, but they sit
+on a separate "Auto-keywords" line in the Keywording card so you can tell them from your
+own. The hover card on a thumbnail shows them too.
 
-**Why a DAM needs it.** Large libraries are never fully keyworded, so keyword search misses
-photos. A first machine pass makes the library searchable by content, and the rest is
-manual refinement.
-
-**How it works / where data lives.** The model (about 1.8 GB) is a separate download and
-runs locally on the engine; nothing is uploaded. Added keywords are written to the photo's
-keywords and XMP sidecar, your own keywords are never changed or removed, and the ones the
-analysis added can be taken off again. Tags, health and backoff state are in `tags.sqlite`.
-
-**Status.** Built and live-tested on the bird shoot and the portrait folder. Per-photo
-confidence is not exposed, so there is no accept/reject step per keyword; they are applied
-and removable. Keywords are English only.
+The model is a separate download of about 1.8 GB and runs locally; nothing is uploaded.
+Keywords are written to the photo and its XMP sidecar, your own keywords are never
+touched, and the ones the analysis added can be removed again. The tradeoffs: English
+only, and there's no per-keyword confidence, so you can't accept or reject them one at a
+time. They're applied and removable.
 
 [![Auto keywords](media/poster-09.png)](media/video-09-auto-tags.mp4)
 
-[Watch: Auto keywords (0:26, 433 KB)](media/video-09-auto-tags.mp4)
+[Watch it (0:26, 433 KB)](media/video-09-auto-tags.mp4)
 
 ![Auto-keywords and the thumbnail hover card](media/image-08-auto-tags-hover-card.png)
 
-## Also in this branch
+## Smaller things
 
 No recordings for these.
 
-- **RAW+JPG stack switch.** A labelled On/Off switch in the bottom toolbar that shows a raw
-  and its JPEG as one photo; it is the same setting as in Preferences.
-- **Photo hover card.** Hovering a thumbnail shows file name, size, capture time, exposure,
-  keywords and people from data the grid already holds, with no extra read.
-- **View tabs.** Grid, Edit, Scenes and People tabs in the top strip.
-- **Exposure compensation fix.** A photo with no value no longer shows -3.4e38 EV on its card
-  or in export names.
-- **NAS catalog statistics.** Catalog coverage and per-source numbers (the Catalog tab above),
-  plus a chart icon on the Catalog card that opens Statistics.
+- **RAW+JPG switch.** A labelled On/Off switch in the bottom toolbar that shows a raw and
+  its JPEG as one photo. It's the same setting as in Preferences.
+- **Hover card.** Resting on a thumbnail shows file name, size, capture time, exposure,
+  keywords and people, from data the grid already has.
+- **View tabs.** Grid, Edit, Scenes and People in the top strip.
+- **A bug.** A photo with no exposure compensation was showing -3.4e38 EV on its card
+  and in export names. Fixed.
+- **Chart icon on the Catalog card** that opens Statistics.
 
-## What we would like to upstream first
+## What I'd send first
 
-In this order, each as its own pull request:
+One pull request each, in this order:
 
-1. **Auto Cull alone**, on the branch `autocull-upstream` (based on release 0.49.0, 14
-   commits, Auto Cull only: no Gemini, faces or Scenes). It is not pushed and no pull
-   request is open; we wanted to ask first. Open questions we would settle with you: where
-   the entry points go in the toolbar and Photo menu, and how it should relate to Scenes.
-2. **Gemini** (critique and natural-language search), as an optional, off-by-default feature
-   behind the user's own key.
+1. **Auto Cull alone**, on a branch called `autocull-upstream` that sits on release
+   0.49.0. Auto Cull only: no Gemini, no faces, no Scenes, no new database. It isn't
+   pushed and there's no PR open, because I wanted to ask you first. The questions I'd
+   like your view on are where the entry points belong (I kept your two stub rows,
+   Blur detection and Duplicate detection, and added a Photo menu item) and how it
+   should relate to Scenes.
+2. **Gemini**, critique and plain-word search, optional and off unless you add a key.
 3. **Scenes**, which builds on Auto Cull's scoring.
-4. **Faces (People) and Auto keywords**, last, because they bring model downloads and the
-   most new data stores.
+4. **People and Auto keywords** last, since they bring model downloads and the most
+   new stored data.
 
-## What is not done / known limits
+## What isn't done
 
-- **Auto Cull upstream branch:** not tested with RAW+JPEG stacks, a NAS folder, thousands of
-  photos, narrow windows, Windows or macOS. French strings are drafts. Undo leaves behind the
-  sidecars Apply created (with the original values in them). It has not been rebased on the
-  latest 0.49 point release.
-- **Scenes:** the first (cold) build is 6.1 s for 20,000 thumbnails on a 4-worker cap,
-  slower than the 3 s we aimed for. A file edited after it was scored keeps its old score
-  until it is scored again.
-- **Faces:** the model download URLs and commit pins were checked offline only and must be
-  verified before a release. The closed-eyes detector cannot tell shut eyes from a downward
-  gaze, so it is experimental and off by default; its weights have no stated licence, so the
-  app does not download them (you supply the file). Tested on a small public-domain folder,
-  not on a large personal library.
-- **Gemini:** needs a user key and a network; results vary by model; critiques are
-  advisory. Terms and costs are the user's own with Google.
-- **Auto keywords:** English only; 1.8 GB model; no per-keyword confidence.
-- **Statistics:** the Catalog tab reads stored state, so numbers lag a job that is running
-  until its next progress tick.
-- **Platforms:** developed and run on Linux; macOS and Windows were not run for these
-  features on this branch.
+- **Auto Cull on 0.49.0:** I haven't tested RAW+JPEG stacks, a NAS folder, thousands of
+  photos, narrow windows, or Windows and macOS. The French strings are my drafts.
+  Undo leaves behind the sidecars Apply created, with the original values inside. It
+  isn't rebased on the latest 0.49 point release yet.
+- **Scenes:** the first build is slower than my 3 second target. A file edited after it
+  was scored keeps its old score until it's scored again.
+- **People:** download URLs and pins unverified, small test set only. The closed-eyes
+  detector can't tell shut eyes from a downward glance, so it's experimental and off,
+  and its weights have no stated licence, so the app doesn't download them.
+- **Gemini:** needs your key and a network, results vary by model, critiques are advice.
+  Costs and terms are between you and Google.
+- **Auto keywords:** English only, a 1.8 GB model, no per-keyword confidence.
+- **Statistics:** the Catalog tab reads stored state, so numbers lag a running job by a
+  progress tick.
+- **Platforms:** I develop and run this on Linux. I haven't run these features on macOS
+  or Windows.
