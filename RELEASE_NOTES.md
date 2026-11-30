@@ -52,7 +52,7 @@ Improvements
   (see the People command line guide). Back Up and Restore can now include **People & face data**, copied with SQLite's
   online backup and refused if it comes from a newer Immage.
 - **Faces on the photo:** Shift+F (View > Show faces on photo; also in the Grid's photo preview) draws a box around each face
-  on the open photo, following zoom and pan, with the name on hover; click a face to name it,
+  on the open photo, following zoom and pan, with a named face always showing its name (an unnamed one on hover); click a face to name it,
   reassign it or mark it **Not Maya** or **Not a face**. A **People** card in the Library column
   lists the photo's faces as chips.
 - **Preferences > Faces:** a Faces tab with the People switch, the model card, what the recognizer and
