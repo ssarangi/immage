@@ -325,14 +325,15 @@ Improvements
   added there again, and for 5 seconds the group's header offers **Undo**
   (also after **Remove all from this photo**) to put it back.
 - **Catalog statistics:** a **Catalog** tab in Statistics (also the chart icon left of **+** in the
-  Library's Catalog card) shows what the Catalog holds: photos, sources
-  online and offline, the last scan and the database size, a chart of capture dates
-  by year or month, and how far Metadata, Thumbnails, Faces, Auto-keywords and Search
-  have got, as bars with a pattern and a count for done, pending, not scanned,
-  failed and skipped on network. It also lists each source (an offline one with the
-  numbers from its last scan), the file types and what needs attention. It reads only
-  the Catalog's stored data, never opens a photo or checks a drive, and updates
-  itself while a scan or analysis runs.
+  Library's Catalog card) now looks and works like the rest of Statistics: the same header,
+  tabs and scrolling, with a hero, six cards (photos, sources, last scan, size, added,
+  health) with small charts, and sections for capture dates by year or month, analysis
+  coverage (a ring and a patterned bar per Metadata, Thumbnails, Faces, Auto-keywords and
+  Search, with pause and resume for search), sources as bars and a table (an offline one
+  with the numbers from its last scan), file types as a ring and bars, and what needs
+  attention. A chip says whether you are reading the whole Catalog or the filtered library,
+  and the filters stay as they were. It reads only the Catalog's stored data, never opens a
+  photo or checks a drive, and updates itself while a scan or analysis runs.
 - **Catalog statistics (command line):** `immage catalog stats` prints the catalog's totals,
   sources, file types, capture dates (per year and for the last 24 months) and how far
   metadata, thumbnails, faces and auto-keywords have got, with `--json` for scripts. It

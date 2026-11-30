@@ -8,10 +8,12 @@ import { nf } from "../statsFormat";
 export interface Tab { id: string; label: string; count?: number | null }
 
 /** Sticky underline tabs (two fixed-height rows with the filter bar) and the primary Open in grid button. */
-export function StatsNav({ tabs, active, onJump, openCount, onOpenGrid, busy, filterBar, refreshing, ref, catalog }: {
+export function StatsNav({ tabs, active, onJump, openCount, onOpenGrid, busy, filterBar, refreshing, ref, catalog, scope }: {
   ref?: React.Ref<HTMLElement>; tabs: Tab[]; active: string; onJump(id: string): void; openCount: number | null; onOpenGrid(): void; busy: boolean; filterBar: ReactNode; refreshing: boolean;
   /** the Catalog tab: no filters apply and there is nothing to open in the grid */
   catalog?: boolean;
+  /** where the numbers come from: the filtered library, or the whole Catalog (an accent dot and words, so colour is not the only cue) */
+  scope?: { text: string; tone: "library" | "catalog" } | null;
 }) {
   return (
     <nav className="st-nav" ref={ref} aria-label={t("stats.nav.label")}>
@@ -23,11 +25,12 @@ export function StatsNav({ tabs, active, onJump, openCount, onOpenGrid, busy, fi
             </button>
           ))}
           <span className="st-grow" />
+          {scope && <span className={`st-scope-chip ${scope.tone}`} role="status">{scope.text}</span>}
           {!catalog && <button type="button" className="st-btn primary" onClick={onOpenGrid} disabled={!openCount || busy}>
             {t("stats.openGrid", { n: openCount ?? 0, count: nf(openCount ?? 0) })}
           </button>}
         </div>
-        {!catalog && filterBar}
+        {filterBar}
       </div>
       <div className={`st-progress${refreshing ? " on" : ""}`} aria-hidden="true" />
     </nav>

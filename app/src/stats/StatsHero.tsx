@@ -29,7 +29,11 @@ export function heroPhotos(r: StatsResponse | null): (PhotoRef | null)[] {
 }
 
 /** The page's headline, a sentence about the library, and a mosaic. Its height does not depend on the data. */
-export function StatsHero({ response, loading, firstRun }: { response: StatsResponse | null; loading: boolean; firstRun?: boolean }) {
+export function StatsHero({ response, loading, firstRun, catalog }: {
+  response: StatsResponse | null; loading: boolean; firstRun?: boolean;
+  /** the Catalog tab's words in the same hero: `body` is null while the numbers are not in (the skeleton lines) */
+  catalog?: { eyebrow: string; title: string; titleEm: string; body: string | null };
+}) {
   const o = response?.overview;
   const first = o?.firstYear, last = o?.lastYear;
   const years = first != null && last != null ? Math.max(1, last - first + 1) : 0;
@@ -40,12 +44,13 @@ export function StatsHero({ response, loading, firstRun }: { response: StatsResp
     : "";
   const photos = heroPhotos(response);
   return (
-    <header className="st-hero" id="st-top">
+    <header className={`st-hero${catalog ? " st-hero-cat" : ""}`} id="st-top">
       <div className="st-hero-text">
-        <div className="st-eyebrow">{firstRun || !o ? t("stats.hero.eyebrowEmpty") : t("stats.hero.eyebrow", { n: o.photos, count: nf(o.photos) })}</div>
-        <h1>{t("stats.hero.title")} <em>{t("stats.hero.titleEm")}</em></h1>
+        <div className="st-eyebrow">{catalog ? catalog.eyebrow : firstRun || !o ? t("stats.hero.eyebrowEmpty") : t("stats.hero.eyebrow", { n: o.photos, count: nf(o.photos) })}</div>
+        <h1>{catalog ? catalog.title : t("stats.hero.title")} <em>{catalog ? catalog.titleEm : t("stats.hero.titleEm")}</em></h1>
         <p className="st-hero-body">
-          {firstRun ? t("stats.hero.bodyEmpty")
+          {catalog ? (catalog.body === null ? <><i className="st-sk st-sk-line" /><i className="st-sk st-sk-line" /><i className="st-sk st-sk-line short" /></> : <Bold parts={richParts(catalog.body)} />)
+            : firstRun ? t("stats.hero.bodyEmpty")
             : loading || !o ? <><i className="st-sk st-sk-line" /><i className="st-sk st-sk-line" /><i className="st-sk st-sk-line" /><i className="st-sk st-sk-line short" /></>
             : <Bold parts={richParts(body)} />}
         </p>

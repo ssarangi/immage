@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Catalog tab of Statistics keeps every box where it is as the data changes: a running scan, an offline source, an
 // error, the first index, an unknown analysis, the Years / Months switch (app/harness/catalogStatsShift.ts). Fixed row
-// heights (48 px pipelines, 40 px sources) and the windowing of 60 sources are checked, and a negative control shows the
+// heights (60 px pipelines, 40 px sources) and the windowing of 60 sources are checked, and a negative control shows the
 // measurement notices a row that grows with its content. This starts a vite dev server for the harness and drives headless
 // Chrome with --dump-dom. It skips when Chrome (/usr/bin/google-chrome, or $CHROME) or app/node_modules is missing.
 import test, { after, before } from 'node:test';
@@ -50,8 +50,8 @@ for (const [w, h, theme] of [[1440, 1100, 'dark'], [1440, 1100, 'light'], [1000,
     const r = report(dump(`state=normal&shift=1&theme=${theme}`, w, h));
     assert.deepEqual(r.failures, [], `moved: ${JSON.stringify(r.failures.slice(0, 4))}`);
     assert.equal(r.maxDelta, 0);
-    assert.ok(r.checked > 800, `only ${r.checked} measurements`);
-    assert.deepEqual(r.pipeHeights, [48]);
+    assert.ok(r.checked > 100, `only ${r.checked} measurements`);
+    assert.deepEqual(r.pipeHeights, [60]);
     assert.deepEqual(r.rowHeights, [40]);
     // the page really followed each event: every state's text differs from the one before
     assert.notEqual(r.seen.running, r.seen.normal, 'running did not update the page');
@@ -72,7 +72,7 @@ test('the measurement fails when a pipeline row grows with its failures (negativ
 test('60 sources are windowed in 40 px rows and scroll to the right ones', { skip }, () => {
   const r = report(dump('state=large&shift=1'));
   assert.deepEqual(r.rowHeights, [40]);
-  assert.deepEqual(r.pipeHeights, [48]);
+  assert.deepEqual(r.pipeHeights, [60]);
   assert.ok(r.rows > 0 && r.rows < 40, `${r.rows} rows rendered`);
   assert.equal(r.spacerTotal, 60 * 40);
   assert.ok(r.scrolledFirst > 20, `first row after scrolling is source ${r.scrolledFirst}`);

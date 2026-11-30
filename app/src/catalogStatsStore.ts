@@ -20,7 +20,8 @@ export interface CatalogData {
   reload(): void;
 }
 
-export function useCatalogStats(api: StatsApi): CatalogData {
+/** `enabled` is false while another tab is showing: nothing is asked, listened to or polled until the Catalog tab is open */
+export function useCatalogStats(api: StatsApi, enabled = true): CatalogData {
   const [stats, setStats] = useState<CatalogStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,14 +41,15 @@ export function useCatalogStats(api: StatsApi): CatalogData {
   fetchRef.current = run;
 
   useEffect(() => {
+    if (!enabled) return;
     const gate = throttle(() => fetchRef.current(), REFETCH_MS);
     gate.poke();
     const off = api.onCatalogEvent(() => gate.poke());
     return () => { off(); gate.cancel(); seq.current++; };
-  }, [api]);
+  }, [api, enabled]);
 
   // jobs running: the counts move between events too
-  const polling = shouldPoll(stats);
+  const polling = enabled && shouldPoll(stats);
   useEffect(() => {
     if (!polling) return;
     const timer = setInterval(() => fetchRef.current(), REFETCH_MS);

@@ -115,7 +115,8 @@ if (catalogTab) {
   }
 }
 const catalogState = (CATALOG_STATES as readonly string[]).includes(q.get("state") ?? "") ? (q.get("state") as CatalogState) : "normal";
-const api = catalogTab ? createCatalogMock(catalogState, Number(q.get("delay") ?? 0)) : createMockApi({ lib: q.get("lib") ?? "big", state: q.get("state") ?? "ready", cov: q.get("cov") ?? "indexing", delayMs: Number(q.get("delay") ?? 0), gps: q.get("gps") ?? "", top: q.get("top") ?? "", thumbs: q.get("thumbs") ?? "", deg: q.get("deg") ?? "" });
+const photoApi = createMockApi({ lib: q.get("lib") ?? "big", state: catalogTab ? "ready" : q.get("state") ?? "ready", cov: q.get("cov") ?? (catalogTab ? "ready" : "indexing"), delayMs: Number(q.get("delay") ?? 0), gps: q.get("gps") ?? "", top: q.get("top") ?? "", thumbs: q.get("thumbs") ?? "", deg: q.get("deg") ?? "" });
+const api = catalogTab ? createCatalogMock(catalogState, Number(q.get("delay") ?? 0), photoApi) : photoApi;
 const Statistics = lazy(() => import("../src/Statistics"));
 
 function Harness() {

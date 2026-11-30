@@ -109,6 +109,20 @@ export function classShares(raw: number, jpeg: number, other: number): { raw: nu
   return { raw: r, jpeg: Math.min(j, 100 - r), other: Math.max(0, 100 - r - Math.min(j, 100 - r)) };
 }
 
+/** the newest finished scan of any source, in seconds (null when none has finished) */
+export function lastScanOf(s: CatalogStats): number | null {
+  const v = s.sources.map((x) => x.last_scan).filter((x): x is number => x !== null).reduce((a, b) => Math.max(a, b), 0);
+  return v > 0 ? v : null;
+}
+
+/** how the Health card reads the five pipelines: coverage 0 to 1 each, 0 when off or not known (its bar is then empty, and the row says Off or a dash) */
+export const pipelineFractions = (s: CatalogStats): number[] => PIPELINES.map((id) => coverage(s.pipelines[id]) ?? 0);
+
+/** the whole Catalog's RAW, JPEG and other photo counts, in that order, for the file types ring */
+export const classCounts = (s: CatalogStats): { id: "raw" | "jpeg" | "other"; n: number }[] => [
+  { id: "raw", n: s.totals.raw }, { id: "jpeg", n: s.totals.jpeg }, { id: "other", n: s.totals.other },
+];
+
 /** a source's metadata and faces coverage, for its 60 px mini bars (null: nothing to cover) */
 export const sourceCoverage = (s: StatsSource): { metadata: number | null; faces: number | null; thumbnails: number | null } => {
   const of = (done: number) => (s.photos > 0 ? Math.min(1, done / s.photos) : null);

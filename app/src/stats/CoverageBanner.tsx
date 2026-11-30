@@ -8,7 +8,7 @@ import { Bold } from "./Section";
 import { richParts } from "../statsFormat";
 
 /** What every number is based on: how many photos are analysed, how many are still being read. One fixed-height row. */
-export function CoverageBanner({ coverage, onAddFolders, onTogglePause }: { coverage: Coverage | null; onAddFolders(): void; onTogglePause(paused: boolean): void }) {
+export function CoverageBanner({ coverage, onAddFolders, onTogglePause, onDetails }: { coverage: Coverage | null; onAddFolders(): void; onTogglePause(paused: boolean): void; onDetails?(): void }) {
   const c = coverage;
   const total = c?.total ?? null;
   const frac = !c ? 0 : total && total > 0 ? Math.min(1, c.indexed / total) : c.pending > 0 ? c.indexed / Math.max(1, c.indexed + c.pending) : 1;
@@ -33,6 +33,7 @@ export function CoverageBanner({ coverage, onAddFolders, onTogglePause }: { cove
         {(state === "indexing" || state === "paused") && (
           <button type="button" className="st-link" onClick={() => onTogglePause(state === "indexing")}>{state === "paused" ? t("stats.coverage.resume") : t("stats.coverage.pause")}</button>
         )}
+        {onDetails && <button type="button" className="st-link" onClick={onDetails}>{t("stats.coverage.details")}</button>}
         <button type="button" className="st-link" onClick={onAddFolders}>{t("stats.coverage.add")}</button>
       </>}
     </div>

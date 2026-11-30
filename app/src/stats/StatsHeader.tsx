@@ -24,8 +24,10 @@ function presets(now = new Date()): { id: string; from: string; to: string }[] {
 }
 
 /** The header row: title, scope, the top-images threshold, label dots, Refresh and Done. */
-export function StatsHeader({ state, update, folder, onRefresh, onClose, busy }: {
+export function StatsHeader({ state, update, folder, onRefresh, onClose, busy, catalog }: {
   state: StatsState; update(fn: (s: StatsState) => StatsState): void; folder: string | null; onRefresh(): void; onClose(): void; busy: boolean;
+  /** the Catalog tab: the scope, threshold and labels only filter photos, so they are not drawn */
+  catalog?: boolean;
 }) {
   const [range, setRange] = useState(false);
   const pop = useRef<HTMLDivElement>(null);
@@ -54,7 +56,7 @@ export function StatsHeader({ state, update, folder, onRefresh, onClose, busy }:
   return (
     <div className="st-head">
       <h1>{t("stats.title")}</h1>
-      <div className="st-scope">
+      {!catalog && <div className="st-scope">
         <Seg<ScopeKind> value={kind} label={t("stats.scope.label")} onChange={pick}
              options={[{ id: "library", label: t("stats.scope.library") }, { id: "folder", label: t("stats.scope.folder"), disabled: !folder },
                        { id: "dateRange", label: t("stats.scope.range") }]} />
@@ -78,17 +80,17 @@ export function StatsHeader({ state, update, folder, onRefresh, onClose, busy }:
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
-      <span className="st-field" title={t("stats.top.tip")}>
+      {!catalog && <span className="st-field" title={t("stats.top.tip")}>
         {t("stats.top.label")}
         <span className="st-stepper">
           <button type="button" aria-label={t("stats.top.fewer")} disabled={rating <= 1} onClick={() => update((s) => setMinRating(s, clampRating(rating - 1)))}>{"−"}</button>
           <span aria-live="polite">{starsAtLeast(rating)}</span>
           <button type="button" aria-label={t("stats.top.more")} disabled={rating >= 5} onClick={() => update((s) => setMinRating(s, clampRating(rating + 1)))}>+</button>
         </span>
-      </span>
-      <span className="st-field">
+      </span>}
+      {!catalog && <span className="st-field">
         {t("stats.label.label")}
         <span className="st-dots" role="group" aria-label={t("stats.label.label")}>
           {LABELS.map((l, i) => (
@@ -96,7 +98,7 @@ export function StatsHeader({ state, update, folder, onRefresh, onClose, busy }:
                     style={{ ["--c" as string]: LABEL_COLORS[i] }} onClick={() => update((s) => toggleValue(s, "labels", l, true))} />
           ))}
         </span>
-      </span>
+      </span>}
       <span className="st-grow" />
       <button type="button" className="st-btn" onClick={onRefresh} disabled={busy} aria-label={t("stats.refresh.tip")} title={t("stats.refresh.tip")}>{t("stats.refresh")}</button>
       <button type="button" className="st-btn primary" onClick={onClose}>{t("stats.done")}</button>

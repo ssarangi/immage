@@ -100,11 +100,12 @@ export function fixture(state: CatalogState, tick = 0): CatalogStats {
   }
 }
 
-/** the page's StatsApi for the Catalog tab: only the two catalog members answer */
-export function createCatalogMock(initial: CatalogState, delayMs = 0): StatsApi & { set(state: CatalogState): void } {
+/** the page's StatsApi for the Catalog tab: `rest` (the photo tabs' mock) answers everything else, the catalog members answer from the state */
+export function createCatalogMock(initial: CatalogState, delayMs = 0, rest: Partial<StatsApi> = {}): StatsApi & { set(state: CatalogState): void } {
   let state = initial, tick = 0;
   const listeners = new Set<() => void>();
   const api = {
+    ...rest,
     async catalog() {
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
       if (state === "error") throw new Error("database is locked: could not read catalog.sqlite");

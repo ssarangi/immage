@@ -1,69 +1,68 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 the Immage authors
 
-// The Catalog tab of Statistics: what the Catalog database holds and how far each analysis has got. Every box has
-// a fixed height and every number a fixed-width slot, so a live refresh swaps values in place and moves nothing
-// (verify/catalog-stats-shift.test.mjs). Unknown values are an em dash, a switched-off analysis says "Off".
-// It reads only the reply of `catalog_stats`; there is no button here that scans, reads or probes anything.
+// The Catalog tab's sections, in the Overview's parts: SectionHead, st-card, the Seasonality-style column chart, Donut,
+// RankedBars, Insight. Every box has a fixed height and every number a fixed-width slot, so a live refresh swaps values in place
+// and moves nothing (verify/catalog-stats-shift.test.mjs). Unknown values are an em dash, a switched-off analysis says "Off".
+// It reads only the reply of `catalog_stats`; there is no button here that scans, reads or probes anything. Nothing here
+// filters: bars, arcs and rows are plain, labelled marks.
 import { useMemo, useRef, useState } from "react";
-import type { CatalogStats, StatsPipeline, StatsSource } from "../bindings";
-import { formatDate, formatNumber, language, t } from "../i18n";
+import type { CatalogStats, StatsSource } from "../bindings";
+import { t } from "../i18n";
 import {
-  NO_STATS, PIPELINES, classShares, coverage, health, monthBars, pageState, pipelineMode, rangeOf, segments, sourceCoverage, sourceOffline, yearBars,
-  type Issue, type PipelineId,
+  NO_STATS, PIPELINES, classCounts, classShares, health, monthBars, pageState, rangeOf, sourceCoverage, sourceOffline, yearBars, type Issue,
 } from "../statsCatalog";
-import { monthName, nf, pct0 } from "../statsFormat";
+import { barHeights } from "../statsExposure";
+import { compact, share, type Mark } from "../statsMath";
+import { monthName, nf, pct, pct0, photosText } from "../statsFormat";
 import { Seg } from "./Controls";
-import { CoverageBar, CoverageLegend } from "./CoverageBar";
-import { FirstRun } from "./FirstRun";
+import { CoverageLegend } from "./CoverageBar";
+import { CoverageRow } from "./CoverageRow";
+import { Donut } from "./Donut";
+import { RankedBars, type RankRow } from "./RankedBars";
+import { Insight, KnownFact, SectionHead } from "./Section";
+import { ShapeMark } from "./Shapes";
+import { DASH, dateText, sizeText } from "./catalogFormat";
 
-const DASH = "—";
 const ROW = 40;
 const WINDOW_AT = 50;
 const VISIBLE_ROWS = 12;
+const SOURCE_BARS = 6;
+const TYPE_BARS = 6;
+const CHART_PX = 168;
 
-const sizeText = (n: number) => {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let u = 0;
-  while (n >= 1000 && u < units.length - 1) { n /= 1000; u++; }
-  return `${formatNumber(n, { maximumFractionDigits: n < 10 && u ? 1 : 0 })} ${units[u]}`;
-};
-const dateText = (sec: number) => formatDate(sec * 1000, { dateStyle: "medium" });
-const ago = (sec: number) => {
-  const d = sec - Date.now() / 1000;
-  const f = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
-  const a = Math.abs(d);
-  if (a < 60) return f.format(0, "second");
-  if (a < 3600) return f.format(Math.round(d / 60), "minute");
-  if (a < 86400) return f.format(Math.round(d / 3600), "hour");
-  return f.format(Math.round(d / 86400), "day");
-};
+const eyebrow = (n: number, key: string) => `${t("stats.cat.eyebrow")} · ${n} · ${t(key)}`;
 
 /** a number, or the dash while it is not known: the slot keeps its width either way */
 function Num({ n, show = true }: { n: number | null; show?: boolean }) {
   return <span className="st-cat-num">{show && n !== null ? nf(n) : DASH}</span>;
 }
 
-function Head({ s, unknown, issues, onHealth }: { s: CatalogStats; unknown: boolean; issues: number; onHealth(): void }) {
-  const last = s.sources.map((x) => x.last_scan).filter((x): x is number => x !== null).reduce((a, b) => Math.max(a, b), 0);
+type Bar = ReturnType<typeof yearBars>[number];
+
+/** the capture-date columns, in the Seasonality chart's frame: tinted track, a bright column per bar, the busiest one lit.
+ *  The columns are plain (nothing here filters); a bar's number is printed above it while there is room, and is in its tooltip. */
+function DateColumns({ bars, mode, title }: { bars: Bar[]; mode: "years" | "months"; title: string }) {
+  const hs = barHeights(bars.map((b) => b.n), CHART_PX);
+  const peak = bars.reduce((a, b) => (b.n > a.n ? b : a), bars[0]);
+  const every = bars.length > 28 ? 4 : bars.length > 16 ? 2 : 1;
+  const labelOf = (b: Bar) => (b.month ? `${monthName(b.month, "short")} ${b.label}` : String(b.label));
   return (
-    <div className="st-cat-head" data-fixed="head" role="group" aria-label={t("stats.cat.head.label")}>
-      <div><span className="st-cat-k">{t("stats.cat.head.photos")}</span><b><Num n={s.totals.photos} show={!unknown || s.totals.photos > 0} /></b></div>
-      <div><span className="st-cat-k">{t("stats.cat.head.sources")}</span>
-        <b><Num n={s.totals.sources} show={!unknown} /></b>
-        <span className="st-cat-s">{unknown ? DASH : t("stats.cat.head.sourcesSub", { online: nf(s.totals.online), offline: nf(s.totals.offline) })}</span></div>
-      <div><span className="st-cat-k">{t("stats.cat.head.lastScan")}</span>
-        <b className="st-cat-text">{unknown ? DASH : last ? ago(last) : t("stats.cat.head.never")}</b></div>
-      <div><span className="st-cat-k">{t("stats.cat.head.size")}</span><b className="st-cat-text">{unknown ? DASH : sizeText(s.db_bytes)}</b></div>
-      <button type="button" className={`st-cat-chip${issues ? " warn" : ""}`} onClick={onHealth} disabled={unknown}>
-        <span className="st-cat-k">{t("stats.cat.head.health")}</span>
-        <b className="st-cat-text">{unknown ? DASH : issues ? t("stats.cat.head.issues", { n: issues, count: nf(issues) }) : t("stats.cat.head.ok")}</b>
-      </button>
+    <div className="st-months st-cat-months" role="img" aria-label={title} style={{ gridTemplateColumns: `repeat(${Math.max(bars.length, 1)}, minmax(0, 1fr))` }}>
+      {bars.map((b, i) => (
+        <div key={b.key} className="st-month" data-tip={labelOf(b)} data-tip-sub={photosText(b.n)}>
+          <span className="st-month-col" style={{ height: hs[i] || 2 }}>
+            <i className={b.n ? "top" : "all"} style={{ height: "100%", ...(b === peak && b.n ? { background: "linear-gradient(180deg, var(--stat-amber), color-mix(in srgb, var(--stat-amber) 55%, var(--track)))" } : null) }} />
+            {bars.length <= 14 && b.n > 0 && <span className="v">{compact(b.n)}</span>}
+          </span>
+          <span className="m">{i % every === 0 ? (mode === "years" ? String(b.label) : b.month === 1 || i === 0 ? `${monthName(b.month, "short")} ’${String(b.label).slice(2)}` : monthName(b.month, "short")) : ""}</span>
+        </div>
+      ))}
     </div>
   );
 }
 
-function TimeCard({ s, unknown }: { s: CatalogStats; unknown: boolean }) {
+function Dates({ s, unknown }: { s: CatalogStats; unknown: boolean }) {
   const [mode, setMode] = useState<"years" | "months">("years");
   const tm = s.time;
   const bars = useMemo(() => (mode === "years" ? yearBars(tm) : monthBars(tm)), [mode, tm]);
@@ -73,83 +72,54 @@ function TimeCard({ s, unknown }: { s: CatalogStats; unknown: boolean }) {
   const ym = (x: { year: number; month: number }) => `${monthName(x.month, "short")} ${x.year}`;
   const top = bars.reduce((a, b) => (b.n > a.n ? b : a), bars[0]);
   const labelOf = (b: { label: number; month: number }) => (b.month ? `${monthName(b.month, "short")} ${b.label}` : String(b.label));
-  const W = 600, H = 120, gap = 3;
-  const bw = bars.length ? Math.max(2, (W - gap * (bars.length - 1)) / bars.length) : 0;
-  const first = bars[0], last = bars[bars.length - 1];
+  const dated = Math.max(0, s.totals.photos - tm.undated);
+  const title = `${t(mode === "years" ? "stats.cat.time.chartYears" : "stats.cat.time.chartMonths")}${top && top.n ? `. ${t("stats.cat.time.busiest", { label: labelOf(top), n: top.n, count: nf(top.n) })}` : ""}`;
   return (
-    <section className="st-card st-cat-time" data-fixed="time" aria-labelledby="st-cat-time-h">
-      <div className="st-card-head">
-        <div>
-          <h3 id="st-cat-time-h">{t("stats.cat.time.title")}</h3>
-          <p className="st-sub">{reading ? t("stats.cat.time.reading", { done: nf(md.done), total: nf(md.total) })
-            : range ? t("stats.cat.time.range", { from: ym(range.from), to: ym(range.to) }) : unknown ? DASH : t("stats.cat.time.none")}</p>
+    <section className="st-sec st-sec-cat" id="cat-dates" data-fixed="dates">
+      <SectionHead eyebrow={eyebrow(1, "stats.cat.sec.dates")} title={t("stats.cat.sec.datesTitle")} em={t("stats.cat.sec.datesEm")}
+        aside={unknown ? null : <KnownFact known={dated} of={s.totals.photos} label={t("stats.cat.time.known")} />} lede={t("stats.cat.sec.datesLede")} />
+      <div className="st-card st-cat-dates">
+        <div className="st-card-head">
+          <div>
+            <h3>{t("stats.cat.time.title")}</h3>
+            <p className="st-sub">{reading ? t("stats.cat.time.reading", { done: nf(md.done), total: nf(md.total) })
+              : range ? t("stats.cat.time.range", { from: ym(range.from), to: ym(range.to) }) : unknown ? DASH : t("stats.cat.time.none")}</p>
+          </div>
+          <Seg<"years" | "months"> value={mode} label={t("stats.cat.time.switch")} onChange={setMode}
+               options={[{ id: "years", label: t("stats.cat.time.years") }, { id: "months", label: t("stats.cat.time.months") }]} />
         </div>
-        <Seg<"years" | "months"> value={mode} label={t("stats.cat.time.switch")} onChange={setMode}
-             options={[{ id: "years", label: t("stats.cat.time.years") }, { id: "months", label: t("stats.cat.time.months") }]} />
-      </div>
-      <svg className="st-cat-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" height={H}
-           aria-label={`${t(mode === "years" ? "stats.cat.time.chartYears" : "stats.cat.time.chartMonths")}${top && top.n ? `. ${t("stats.cat.time.busiest", { label: labelOf(top), n: top.n, count: nf(top.n) })}` : ""}`}>
-        <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} className="st-cat-axis" />
-        {bars.map((b, i) => (
-          <rect key={b.key} x={i * (bw + gap)} width={bw} y={H - Math.max(b.h * (H - 6), b.n ? 2 : 1)} height={Math.max(b.h * (H - 6), b.n ? 2 : 1)}
-                className={b.n ? "st-cat-bar" : "st-cat-stub"}><title>{`${labelOf(b)}: ${nf(b.n)}`}</title></rect>
-        ))}
-      </svg>
-      <div className="st-cat-axisrow" aria-hidden="true"><span>{first ? labelOf(first) : ""}</span><span>{top && top.n ? t("stats.cat.time.peak", { label: labelOf(top), n: nf(top.n) }) : ""}</span><span>{last ? labelOf(last) : ""}</span></div>
-      <div className="st-cat-notes">
-        <p>{unknown ? DASH : tm.undated > 0 ? t("stats.cat.time.undated", { n: tm.undated, count: nf(tm.undated) }) : t("stats.cat.time.allDated")}</p>
-        <p>{!unknown && tm.odd_dates > 0 ? t("stats.cat.time.odd", { n: tm.odd_dates, count: nf(tm.odd_dates) }) : " "}</p>
-      </div>
-      <div className="st-cat-added">
-        <span>{t("stats.cat.time.added7")}<b className="st-cat-num">{unknown ? DASH : nf(tm.added_7d)}</b></span>
-        <span>{t("stats.cat.time.added30")}<b className="st-cat-num">{unknown ? DASH : nf(tm.added_30d)}</b></span>
+        <DateColumns bars={bars} mode={mode} title={title} />
+        <div className="st-cat-notes">
+          <p>{unknown ? DASH : tm.undated > 0 ? t("stats.cat.time.undated", { n: tm.undated, count: nf(tm.undated) }) : t("stats.cat.time.allDated")}</p>
+          <p>{!unknown && tm.odd_dates > 0 ? t("stats.cat.time.odd", { n: tm.odd_dates, count: nf(tm.odd_dates) }) : " "}</p>
+        </div>
+        <div className="st-insight-slot">
+          {!unknown && (
+            <Insight tag={t("stats.cat.time.addedTag")}>
+              {t("stats.cat.time.added", { n7: nf(tm.added_7d), n30: nf(tm.added_30d) })}
+            </Insight>
+          )}
+        </div>
       </div>
     </section>
   );
 }
 
-function PipelineRow({ id, p }: { id: PipelineId; p: StatsPipeline }) {
-  const mode = pipelineMode(p);
-  const name = t(`stats.cat.pipe.${id}`);
-  const parts = segments(p);
-  const cov = coverage(p);
-  const sub = id === "faces" && mode === "ready" && p.confirmed !== null && p.unreviewed !== null
-    ? t("stats.cat.pipe.facesDetail", { confirmed: nf(p.confirmed), unreviewed: nf(p.unreviewed) })
-    : mode === "off" && id !== "metadata" && id !== "thumbnails" ? t("stats.cat.pipe.offHint") : t(`stats.cat.pipe.${id}.sub`);
-  const label = mode === "ready" ? t("stats.cat.pipe.aria", { name, done: nf(p.done), total: nf(p.total) }) : mode === "off" ? `${name}: ${t("stats.cat.off")}` : `${name}: ${DASH}`;
-  const counts = parts.filter((x) => x.n > 0 && x.id !== "done");
+function Coverage({ s, paused, onTogglePause }: { s: CatalogStats; paused: boolean | null; onTogglePause(paused: boolean): void }) {
   return (
-    <li className="st-cat-pipe" data-fixed={`pipe-${id}`} data-mode={mode}>
-      <div className="st-cat-pipe-name"><b>{name}</b><span>{sub}</span></div>
-      <div className="st-cat-pipe-bar">
-        <CoverageBar parts={parts} label={label} unknown={mode !== "ready"} />
-        <div className="st-cat-pipe-counts">
-          {mode === "off" ? t("stats.cat.off") : mode === "unknown" ? DASH : <>
-            <span><i className="st-cs-done" aria-hidden="true" />{t("stats.cat.seg.count.done", { count: nf(p.done) })}</span>
-            {counts.map((x) => <span key={x.id}><i className={`st-cs-${x.id}`} aria-hidden="true" />{t(`stats.cat.seg.count.${x.id}`, { count: nf(x.n) })}</span>)}
-          </>}
-        </div>
+    <section className="st-sec st-sec-cat" id="cat-coverage" data-fixed="coverage">
+      <SectionHead eyebrow={eyebrow(2, "stats.cat.sec.coverage")} title={t("stats.cat.sec.coverageTitle")} em={t("stats.cat.sec.coverageEm")} lede={t("stats.cat.sec.coverageLede")} />
+      <div className="st-card st-cat-pipes" data-fixed="pipes">
+        <div className="st-card-head"><h3>{t("stats.cat.pipes.title")}</h3><CoverageLegend /></div>
+        <ul className="st-cat-pipelist">
+          {PIPELINES.map((id) => (
+            <CoverageRow key={id} id={id} p={s.pipelines[id]}
+                         action={id === "search" && paused !== null && s.pipelines.search.enabled
+                           ? <button type="button" className="st-link" onClick={() => onTogglePause(!paused)}>{paused ? t("stats.coverage.resume") : t("stats.coverage.pause")}</button> : undefined} />
+          ))}
+        </ul>
       </div>
-      <div className="st-cat-pct">{mode === "ready" && cov !== null ? pct0(cov) : mode === "off" ? t("stats.cat.off") : DASH}</div>
-    </li>
-  );
-}
-
-function Pipelines({ s }: { s: CatalogStats }) {
-  return (
-    <section className="st-card st-cat-pipes" data-fixed="pipes" aria-labelledby="st-cat-pipes-h">
-      <div className="st-card-head"><h3 id="st-cat-pipes-h">{t("stats.cat.pipes.title")}</h3><CoverageLegend /></div>
-      <ul className="st-cat-pipelist">{PIPELINES.map((id) => <PipelineRow key={id} id={id} p={s.pipelines[id]} />)}</ul>
     </section>
-  );
-}
-
-function MiniCov({ value, label }: { value: number | null; label: string }) {
-  return (
-    <span className="st-cat-mini" role="img" aria-label={`${label}: ${value === null ? DASH : pct0(value)}`}>
-      <span className="st-cat-mini-track"><i style={{ transform: `scaleX(${value ?? 0})` }} /></span>
-      <span className="st-cat-mini-n">{value === null ? DASH : pct0(value)}</span>
-    </span>
   );
 }
 
@@ -157,6 +127,12 @@ function SourceRow({ src }: { src: StatsSource }) {
   const off = sourceOffline(src) || !src.enabled;
   const sh = classShares(src.raw, src.jpeg, src.other);
   const cov = sourceCoverage(src);
+  const MiniCov = ({ value, label }: { value: number | null; label: string }) => (
+    <span className="st-cat-mini" role="img" aria-label={`${label}: ${value === null ? DASH : pct0(value)}`}>
+      <span className="st-cat-mini-track"><i style={{ transform: `scaleX(${value ?? 0})` }} /></span>
+      <span className="st-cat-mini-n">{value === null ? DASH : pct0(value)}</span>
+    </span>
+  );
   return (
     <div className={`st-cat-src${off ? " off" : ""}`} role="row" data-source={src.id} style={{ height: ROW }}>
       <span role="cell" className="st-cat-src-name" title={src.name}><b>{src.name}</b><em>{t(`stats.cat.kind.${src.kind === "nas" || src.kind === "drive" ? src.kind : "local"}`)}</em></span>
@@ -173,51 +149,99 @@ function SourceRow({ src }: { src: StatsSource }) {
   );
 }
 
-function Sources({ list }: { list: StatsSource[] }) {
+function Sources({ list, unknown }: { list: StatsSource[]; unknown: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
   const windowed = list.length > WINDOW_AT;
   const from = windowed ? Math.max(0, Math.floor(top / ROW) - 4) : 0;
   const to = windowed ? Math.min(list.length, from + VISIBLE_ROWS + 8) : list.length;
+  const ranked = useMemo(() => [...list].sort((a, b) => b.photos - a.photos || a.name.localeCompare(b.name)).slice(0, SOURCE_BARS), [list]);
+  const max = Math.max(1, ...ranked.map((x) => x.photos));
+  const total = list.reduce((a, x) => a + x.photos, 0);
+  const kind = (x: StatsSource) => t(`stats.cat.kind.${x.kind === "nas" || x.kind === "drive" ? x.kind : "local"}`);
+  const rows: RankRow[] = ranked.map((x) => {
+    const read = x.photos > 0 ? Math.min(1, x.metadata_done / x.photos) : 0;
+    const off = sourceOffline(x) || !x.enabled;
+    const stateText = x.enabled ? t(`stats.cat.state.${x.state === "asleep" || x.state === "offline" ? x.state : "online"}`) : t("stats.cat.state.disabled");
+    return { id: String(x.id), name: x.name, sub: off ? `${kind(x)} · ${stateText}` : kind(x), all: x.photos / max, top: (x.photos / max) * read, v1: nf(x.photos), v2: sizeText(x.bytes),
+      tip: { title: x.name, sub: `${photosText(x.photos)} · ${pct(share(x.photos, total))} · ${t("stats.cat.src.metaRead", { pct: pct0(read) })}` } };
+  });
   return (
-    <section className="st-card st-cat-sources" data-fixed="sources" aria-labelledby="st-cat-src-h">
-      <h3 id="st-cat-src-h">{t("stats.cat.src.title")}</h3>
-      <div role="table" aria-label={t("stats.cat.src.title")} aria-rowcount={list.length + 1}>
-        <div className="st-cat-src head" role="row" style={{ height: 28 }}>
-          {["name", "state", "photos", "size", "types", "scan", "meta", "faces"].map((k, i) => <span key={k} role="columnheader" className={i === 2 || i === 3 ? "r" : ""}>{t(`stats.cat.src.col.${k}`)}</span>)}
+    <section className="st-sec st-sec-cat" id="cat-sources" data-fixed="sources">
+      <SectionHead eyebrow={eyebrow(3, "stats.cat.sec.sources")} title={t("stats.cat.sec.sourcesTitle")} em={t("stats.cat.sec.sourcesEm")} lede={t("stats.cat.sec.sourcesLede")} />
+      <div className="st-card st-cat-srcbars">
+        <div className="st-card-head">
+          <div><h3>{t("stats.cat.src.byPhotos")}</h3><p className="st-sub">{list.length > SOURCE_BARS ? t("stats.cat.src.top", { n: SOURCE_BARS, total: nf(list.length) }) : " "}</p></div>
+          <div className="st-legend-note"><span><i className="all" />{t("stats.cat.src.legendAll")}</span><span><i className="top" />{t("stats.cat.src.legendRead")}</span></div>
         </div>
-        <div className="st-cat-src-body" ref={box} style={{ minHeight: ROW * 3, maxHeight: ROW * VISIBLE_ROWS }} onScroll={windowed ? (e) => setTop(e.currentTarget.scrollTop) : undefined}>
-          {windowed && <div style={{ height: from * ROW }} aria-hidden="true" />}
-          {list.slice(from, to).map((s) => <SourceRow key={s.id} src={s} />)}
-          {windowed && <div style={{ height: (list.length - to) * ROW }} aria-hidden="true" />}
+        <RankedBars rows={rows} accent="green" selected={new Set()} onToggle={() => {}} v2Kind="muted" readOnly loadingRows={unknown && !list.length ? 3 : 0}
+                    ariaFor={(r) => `${r.name}: ${r.v1} ${t("stats.cat.src.col.photos")}, ${r.v2}`} />
+      </div>
+      <div className="st-card st-cat-sources" data-fixed="sources-table">
+        <h3>{t("stats.cat.src.title")}</h3>
+        <div role="table" aria-label={t("stats.cat.src.title")} aria-rowcount={list.length + 1}>
+          <div className="st-cat-src head" role="row" style={{ height: 28 }}>
+            {["name", "state", "photos", "size", "types", "scan", "meta", "faces"].map((k, i) => <span key={k} role="columnheader" className={i === 2 || i === 3 ? "r" : ""}>{t(`stats.cat.src.col.${k}`)}</span>)}
+          </div>
+          <div className="st-cat-src-body" ref={box} style={{ minHeight: ROW * 3, maxHeight: ROW * VISIBLE_ROWS }} onScroll={windowed ? (e) => setTop(e.currentTarget.scrollTop) : undefined}>
+            {windowed && <div style={{ height: from * ROW }} aria-hidden="true" />}
+            {list.slice(from, to).map((x) => <SourceRow key={x.id} src={x} />)}
+            {windowed && <div style={{ height: (list.length - to) * ROW }} aria-hidden="true" />}
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-const TYPE_ROWS = 8;
+const CLASS_STYLE = { raw: { accent: "cyan", shape: "circle" }, jpeg: { accent: "violet", shape: "square" }, other: { accent: "neutral", shape: "diamond" } } as const;
+
 function Types({ s, unknown }: { s: CatalogStats; unknown: boolean }) {
-  const rows = s.types.slice(0, TYPE_ROWS);
-  const top = Math.max(1, ...rows.map((r) => r.photos));
+  const counts = classCounts(s);
+  const total = counts.reduce((a, x) => a + x.n, 0);
+  const marks: Mark[] = counts.filter((x) => x.n > 0).sort((a, b) => b.n - a.n)
+    .map((x) => ({ id: x.id, label: t(`stats.cat.types.${x.id}`), n: x.n, top: 0, ...CLASS_STYLE[x.id] }));
+  const rawShare = share(s.totals.raw, total);
+  const ext = s.types.slice(0, TYPE_BARS);
+  const topN = Math.max(1, ...ext.map((r) => r.photos));
+  const rows: RankRow[] = ext.map((r) => {
+    const cls = r.class === "raw" || r.class === "jpeg" ? r.class : "other";
+    return { id: r.ext, name: r.ext.toUpperCase(), sub: t(`stats.cat.types.${cls}`), all: r.photos / topN, top: r.photos / topN, v1: nf(r.photos), v2: sizeText(r.bytes),
+      tip: { title: r.ext.toUpperCase(), sub: t("stats.cat.types.row", { ext: r.ext.toUpperCase(), n: r.photos, count: nf(r.photos), size: sizeText(r.bytes) }) } };
+  });
   return (
-    <section className="st-card st-cat-types" data-fixed="types" aria-labelledby="st-cat-types-h">
-      <h3 id="st-cat-types-h">{t("stats.cat.types.title")}</h3>
-      <ul className="st-cat-typelist" style={{ height: TYPE_ROWS * 28 }}>
-        {rows.map((r) => {
-          const cls = r.class === "raw" || r.class === "jpeg" ? r.class : "other";
-          return (
-            <li key={r.ext} style={{ height: 28 }} aria-label={t("stats.cat.types.row", { ext: r.ext.toUpperCase(), n: r.photos, count: nf(r.photos), size: sizeText(r.bytes) })}>
-              <span className="st-cat-ext">{r.ext.toUpperCase()}</span>
-              <span className={`st-cat-class ${cls}`}>{t(`stats.cat.types.${cls}`)}</span>
-              <span className="st-cat-typebar"><i className={`st-cat-t-${cls}`} style={{ transform: `scaleX(${r.photos / top})` }} /></span>
-              <span className="st-cat-num">{nf(r.photos)}</span>
-              <span className="st-cat-size">{sizeText(r.bytes)}</span>
-            </li>
-          );
-        })}
-        {!rows.length && <li className="st-cat-none">{unknown ? DASH : t("stats.cat.types.none")}</li>}
-      </ul>
+    <section className="st-sec st-sec-cat" id="cat-types" data-fixed="types">
+      <SectionHead eyebrow={eyebrow(4, "stats.cat.sec.types")} title={t("stats.cat.sec.typesTitle")} em={t("stats.cat.sec.typesEm")}
+        aside={s.types.length > TYPE_BARS ? <span className="st-fact">{t("stats.cat.types.more", { n: s.types.length - TYPE_BARS, count: nf(s.types.length - TYPE_BARS) })}</span> : null}
+        lede={t("stats.cat.sec.typesLede")} />
+      <div className="st-grid st-grid-cameras st-cat-types">
+        <div className="st-card">
+          <h3>{t("stats.cat.types.byClass")}</h3>
+          <p className="st-sub">{unknown || !total ? " " : t("stats.cat.types.classSub", { raw: pct(rawShare), n: nf(total) })}</p>
+          <div className="st-donut-wrap">
+            <Donut marks={marks} readOnly loading={unknown && !total} selected={new Set()} onToggle={() => {}}
+                   center={{ value: total ? pct0(rawShare) : DASH, caption: t("stats.cat.types.raw") }}
+                   title={t("stats.cat.types.byClass")} desc={marks.map((m) => `${m.label} ${pct(share(m.n, total))}`).join(", ")}
+                   ariaFor={(m) => `${m.label}: ${photosText(m.n)}, ${pct(share(m.n, total))}`} tipFor={(m) => ({ title: m.label, sub: `${photosText(m.n)} · ${pct(share(m.n, total))}` })} />
+            <div className="st-rows st-legend st-cat-legend">
+              {marks.map((m) => (
+                <div className="st-row" key={m.id} role="group" aria-label={`${m.label}: ${photosText(m.n)}, ${pct(share(m.n, total))}`}>
+                  <ShapeMark kind={m.shape} accent={m.accent} />
+                  <span className="st-nm">{m.label}</span>
+                  <span className="st-num">{nf(m.n)}</span>
+                  <span className="st-pc-muted">{pct(share(m.n, total))}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="st-card">
+          <h3>{t("stats.cat.types.byExt")}</h3>
+          <p className="st-sub">{t("stats.cat.types.extSub")}</p>
+          {rows.length ? <RankedBars rows={rows} accent="cyan" selected={new Set()} onToggle={() => {}} v2Kind="muted" readOnly ariaFor={(r) => `${r.name}: ${r.v1}, ${r.v2}`} />
+            : <p className="st-cat-none">{unknown ? DASH : t("stats.cat.types.none")}</p>}
+        </div>
+      </div>
     </section>
   );
 }
@@ -233,20 +257,23 @@ function issueText(i: Issue): string {
   }
 }
 
-function Health({ issues, unknown, ref }: { issues: Issue[]; unknown: boolean; ref?: React.Ref<HTMLElement> }) {
+function Health({ issues, unknown }: { issues: Issue[]; unknown: boolean }) {
   return (
-    <section className="st-card st-cat-health" data-fixed="health" id="st-cat-health" ref={ref} tabIndex={-1} aria-labelledby="st-cat-health-h">
-      <h3 id="st-cat-health-h">{t("stats.cat.health.title")}</h3>
-      <ul>
-        {unknown ? <li className="st-cat-none">{DASH}</li> : issues.length === 0 ? <li className="st-cat-none">{t("stats.cat.health.ok")}</li>
-          : issues.map((i, n) => <li key={n}><span className="st-cat-warn" aria-hidden="true">!</span>{issueText(i)}</li>)}
-      </ul>
+    <section className="st-sec st-sec-cat" id="cat-health" data-fixed="health" tabIndex={-1}>
+      <SectionHead eyebrow={eyebrow(5, "stats.cat.sec.health")} title={t("stats.cat.sec.healthTitle")} em={t("stats.cat.sec.healthEm")} lede={t("stats.cat.sec.healthLede")} />
+      <div className="st-card st-cat-health">
+        <ul>
+          {unknown ? <li><Insight tag={t("stats.cat.health.tagOk")}>{DASH}</Insight></li>
+            : issues.length === 0 ? <li><Insight tag={t("stats.cat.health.tagOk")}>{t("stats.cat.health.ok")}</Insight></li>
+            : issues.map((i, n) => <li key={n}><Insight tone="amber" tag={t("stats.cat.health.tag")}>{issueText(i)}</Insight></li>)}
+        </ul>
+      </div>
     </section>
   );
 }
 
-/** the note line: an error with its retry, else the offline note, else what the page reads; one slot, one height */
-function Note({ s, error, onRetry, firstIndex }: { s: CatalogStats; error: string | null; onRetry(): void; firstIndex: boolean }) {
+/** the note line: an error with its retry, else the offline note, else the first index; one slot, one height */
+export function CatalogNote({ s, error, onRetry, firstIndex }: { s: CatalogStats; error: string | null; onRetry(): void; firstIndex: boolean }) {
   if (error) {
     return (
       <div className="st-cat-note err" role="alert">
@@ -260,29 +287,21 @@ function Note({ s, error, onRetry, firstIndex }: { s: CatalogStats; error: strin
   return <div className="st-cat-note" role="status"><span>{text}</span></div>;
 }
 
-export function CatalogSection({ stats, loading, error, onRetry, onAdd, onLearn }: {
-  stats: CatalogStats | null; loading: boolean; error: string | null; onRetry(): void; onAdd(): void; onLearn(): void;
-}) {
+/** the sections under the cards (the hero, cards, nav and note are the page's) */
+export function CatalogSections({ stats, paused, onTogglePause }: { stats: CatalogStats | null; paused: boolean | null; onTogglePause(paused: boolean): void }) {
   const s = stats ?? NO_STATS;
   const state = stats ? pageState(stats) : "firstIndex";
   const unknown = !stats || state === "firstIndex";
   // what the database already knows in the first index (counts, sources, sizes) is shown; only what needs the capture dates is a dash
   const bare = !stats;
   const issues = useMemo(() => (stats ? health(stats) : []), [stats]);
-  const healthBox = useRef<HTMLElement>(null);
-  void loading;
-  if (stats && state === "empty") {
-    return <div className="st-cat st-wrap"><FirstRun kind="no-roots" title={t("stats.cat.first.title")} body={t("stats.cat.first.body")} onAdd={onAdd} onLearn={onLearn} /></div>;
-  }
   return (
-    <div className="st-cat st-wrap" aria-busy={!stats}>
-      <Note s={s} error={error} onRetry={onRetry} firstIndex={state === "firstIndex" && !!stats} />
-      <Head s={s} unknown={bare} issues={issues.length} onHealth={() => { healthBox.current?.scrollIntoView({ block: "nearest" }); healthBox.current?.focus({ preventScroll: true }); }} />
-      <TimeCard s={s} unknown={unknown} />
-      <Pipelines s={s} />
-      <Sources list={s.sources} />
+    <>
+      <Dates s={s} unknown={unknown} />
+      <Coverage s={s} paused={paused} onTogglePause={onTogglePause} />
+      <Sources list={s.sources} unknown={bare} />
       <Types s={s} unknown={bare} />
-      <Health issues={issues} unknown={bare} ref={healthBox} />
-    </div>
+      <Health issues={issues} unknown={bare} />
+    </>
   );
 }

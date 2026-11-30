@@ -104,44 +104,56 @@ row to open that person in People. The counts are the whole library's; the filte
 
 ## Catalog
 
-The **Catalog** tab, the last one, is a page of its own about the [Catalog](catalog.md):
-how many photos it holds, what is in it and how far each analysis has got. It is
-also opened by the chart icon left of **+** in the Library's Catalog card. The
-Scope, Top images and Label controls and the filter bar do not apply to it, and
-**Open in grid** is not offered; it says so in a line at the top.
+The **Catalog** tab, the last one, is the same page as the Overview, built from the same
+parts, but about the [Catalog](catalog.md): how many photos it holds, what is in it and
+how far each analysis has got. It is also opened by the chart icon left of **+** in the
+Library's Catalog card. The header, tabs and scrolling stay where they are when you switch
+tabs; only the body changes. Its eyebrows say **Catalog** in amber (the Overview's are
+cyan), and a chip at the right of the tab row says which numbers you are reading:
+**Whole Catalog: N photos** here, **Library: N photos** or **Filtered library: N of M**
+on the other tabs. The Scope, Top images and Label controls do not apply to the Catalog and
+are hidden, the filter bar says **Filters do not apply here**, and **Open in grid** is not
+offered. Your filters are kept: they are there when you come back.
 
 It reads only what the Catalog database and the analysis databases already
 hold. It never scans a folder, opens a photo or checks a drive, so it is quick
 on a network share and works with a drive unplugged. An offline source shows the
-numbers from its last scan, dimmed, with "as of" and the date, and the line at the
-top says that nothing was checked.
+numbers from its last scan, dimmed, with "as of" and the date, and a line under the tabs
+says that nothing was checked.
 
-- **The strip:** photos, sources (how many online and offline), when the last scan
-  finished, the size of the Catalog database, and a health chip ("OK" or "N
-  issues"); click the chip to jump to the Health list.
-- **Capture dates:** the oldest and newest photo, a bar for every year from the
+- **Hero and six cards:** "Your Catalog, in numbers" with a sentence (photos across
+  sources, last scanned), then **Photos** (a bar per year), **Sources** (a bar per
+  source, how many online and offline), **Last scan**, **Catalog size** (bars for RAW,
+  JPEG and other), **Added** in the last 30 days (with the last 7) and **Health** (the
+  number of issues, and a bar for each analysis's coverage). A card jumps to the
+  section it comes from.
+- **Capture dates:** the oldest and newest photo, a column for every year from the
   oldest to the newest (years with no photos stay as thin stubs so the chart does not
-  jump), and a **Years** / **Months** switch for the last 24 months. Underneath: how
-  many photos have no capture date, how many have a date before 1990 or in the
-  future (left out of the chart), and how many were added in the last 7 and 30 days.
-  While the first index is still reading dates it says "Reading capture dates, N of M".
+  jump; the busiest is lit), and a **Years** / **Months** switch for the last 24 months.
+  Underneath: how many photos have no capture date, how many have a date before 1990 or
+  in the future (left out of the chart), and how many were added in the last 7 and 30
+  days. While the first index is still reading dates it says "Reading capture dates, N of M".
 - **Analysis coverage:** a row each for Metadata, Thumbnails, Faces, Auto-keywords and
-  Search. The bar splits the photos into **Done**, **Pending**, **Not scanned**,
-  **Failed** and **Skipped on network** (photos of a network source that Faces does
-  not scan). Each part has its own pattern as well as a colour, and its count is written
-  beside the bar, so you never have to tell colours apart. Faces also shows how many
-  scanned photos have a named person (confirmed) and how many have faces with no name
-  yet (unreviewed). An analysis that is switched off says **Off**; one whose count is not
-  available yet shows a dash, never a row of zeros.
-- **Sources:** each source with its kind (local, network or drive), whether it is
-  online, how many photos, size, the RAW and JPEG shares, its last scan and how much
-  of it has its metadata read and faces scanned. With more than 50 sources the list
-  scrolls inside its card.
-- **File types:** the most common extensions with their photo counts and sizes.
-- **Health:** what needs a look: sources with an error or that need attention, offline
-  sources, photos an analysis could not process, photos on network sources that
-  Faces skips, and photos missing from their folders. It only lists; nothing here
-  starts work.
+  Search, each with a ring showing its percentage, and a bar that splits the photos into
+  **Done**, **Pending**, **Not scanned**, **Failed** and **Skipped on network** (photos
+  of a network source that Faces does not scan). Each part has its own pattern as well as
+  a colour, and its count is written beside the bar, so you never have to tell colours
+  apart. Faces also shows how many scanned photos have a named person (confirmed) and how
+  many have faces with no name yet (unreviewed). An analysis that is switched off says
+  **Off**; one whose count is not available yet shows a dash, never a row of zeros. While
+  indexing runs, the Search row has **Pause** / **Resume**, as the coverage line on the
+  Overview has. That line links here with **Catalog details**.
+- **Sources:** bars of the photos in each source (the largest six; the bright part is
+  the share whose metadata is read), then a table of every source with its kind (local,
+  network or drive), whether it is online, how many photos, size, the RAW and JPEG
+  shares, its last scan and how much of it has its metadata read and faces scanned. With
+  more than 50 sources the table scrolls inside its card.
+- **File types:** a ring of RAW, JPEG and other with their counts and shares, beside the
+  most common extensions with their photo counts and sizes.
+- **Health:** what needs a look, each as an amber line: sources with an error or that need
+  attention, offline sources, photos an analysis could not process, photos on network
+  sources that Faces skips, and photos missing from their folders. It only lists; nothing
+  here starts work.
 
 The page refreshes by itself: when a scan, metadata, thumbnail or faces job reports
 progress, at most every two seconds, and every two seconds while a job runs. Refresh
