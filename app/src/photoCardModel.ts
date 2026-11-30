@@ -75,7 +75,8 @@ export function exposureText(e: CardExif): string {
     finite(e.aperture) ? `f/${+e.aperture.toFixed(1)}` : "",
     shutterText(e.exposure),
     finite(e.iso) ? `ISO ${Math.round(e.iso)}` : "",
-    Number.isFinite(e.exposure_bias) && e.exposure_bias !== 0 ? `${e.exposure_bias > 0 ? "+" : "-"}${+Math.abs(e.exposure_bias).toFixed(2)} EV` : "",
+    // a photo with no value carries the engine's -FLT_MAX, so only a believable bias counts
+    Number.isFinite(e.exposure_bias) && Math.abs(e.exposure_bias) <= 20 && e.exposure_bias !== 0 ? `${e.exposure_bias > 0 ? "+" : "-"}${+Math.abs(e.exposure_bias).toFixed(2)} EV` : "",
   ].filter(Boolean);
   return parts.join("   ");
 }

@@ -35,6 +35,7 @@ test('late data never changes the rows or the height', () => {
 test('copy and values', () => {
   assert.equal(exposureText(exif), '35 mm   f/1.8   1/250 s   ISO 400');
   assert.match(exposureText({ ...exif, exposure_bias: -0.7 }), /-0\.7 EV$/);
+  assert.doesNotMatch(exposureText({ ...exif, exposure_bias: -3.4028234663852886e+38 }), /EV/);
   assert.equal(exposureText({ ...exif, exposure: 0, aperture: 0, iso: 0, focal_length: 0 }), '');
   const rows = cardRows(input({ entry: entry({ exif: { ...exif, datetime: '', file_datetime: '' }, rejected: true, copy: true, version: 2, edited: true, width: 0, height: 0 }) }), tr);
   assert.equal(rows[2].lines[0].text, 'photoCard.notRecorded');

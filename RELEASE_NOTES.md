@@ -369,6 +369,8 @@ Performance
 
 Bug fixes
 
+- **Export names:** the exposure compensation token no longer writes a huge
+  number into a file name for a photo that has no value.
 - **Filmstrip:** it now has a thin border, so a thumbnail cut off at its edge no
   longer looks like a drawing fault.
 - **Navigator:** when the viewer is larger than the zoomed photo (a small photo at

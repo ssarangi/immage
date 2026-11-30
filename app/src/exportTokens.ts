@@ -95,7 +95,7 @@ export function expandText(text: string, i: ImageEntry, meta: Meta): string {
     aperture: e.aperture > 0 ? `f/${round(e.aperture, 1)}` : "",
     shutterSpeed: shutter(e.exposure),
     isoSpeedRating: e.iso > 0 ? `ISO ${Math.round(e.iso)}` : "",
-    exposureBias: e.exposure_bias ? `${e.exposure_bias > 0 ? "+" : ""}${round(e.exposure_bias, 1)} EV` : "",
+    exposureBias: e.exposure_bias && Math.abs(e.exposure_bias) <= 20 ? `${e.exposure_bias > 0 ? "+" : ""}${round(e.exposure_bias, 1)} EV` : "",
     subjectDistance: e.focus_distance > 0 ? `${e.focus_distance.toFixed(2)} m` : "",
     rating: i.rating > 0 ? "★".repeat(i.rating) : "",
   };
