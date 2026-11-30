@@ -26,7 +26,7 @@ I use most. The rest can wait until you've seen that.
 9. [What I'd send first](#what-id-send-first)
 10. [What isn't done](#what-isnt-done)
 
-The videos are linked as poster images. Click one and the mp4 opens, or download it.
+The videos play right on this page. If one doesn't load for you, each has a download link under it.
 
 ![The grid on the 250-photo shoot](media/image-01-grid.png)
 
@@ -54,21 +54,21 @@ one.
 
 **Setup and run (older layout)**
 
-[![Auto Cull setup and run](media/poster-01.png)](media/video-01-auto-cull-setup-and-run.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-01-auto-cull-setup-and-run.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-01.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:22, 579 KB)](media/video-01-auto-cull-setup-and-run.mp4)
+[Download the mp4 (0:22, 579 KB)](media/video-01-auto-cull-setup-and-run.mp4)
 
 **Review (older layout)**
 
-[![Auto Cull review](media/poster-02.png)](media/video-02-auto-cull-review.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-02-auto-cull-review.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-02.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:30, 884 KB)](media/video-02-auto-cull-review.mp4)
+[Download the mp4 (0:30, 884 KB)](media/video-02-auto-cull-review.mp4)
 
 **Walkthrough on the 0.49.0 branch**
 
-[![Auto Cull walkthrough on 0.49](media/poster-10.png)](media/video-10-auto-cull-walkthrough.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-10-auto-cull-walkthrough.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-10.png" controls muted playsinline width="100%"></video>
 
-[Watch it (2:04, 2.3 MB)](media/video-10-auto-cull-walkthrough.mp4)
+[Download the mp4 (2:04, 2.3 MB)](media/video-10-auto-cull-walkthrough.mp4)
 
 This one runs through the whole thing: the two stub rows in the Culling card opening the
 setup dialog, a run, filtering by Keep / Reject / Blurry / Duplicates / Highlights,
@@ -95,9 +95,9 @@ I timed it on 20,000 synthetic thumbnails: 6.1 seconds the first time, about 0.1
 seconds after that. I haven't measured a real 20,000-photo library yet, and the cold
 time is slower than I wanted.
 
-[![Scenes](media/poster-03.png)](media/video-03-scenes.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-03-scenes.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-03.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:20, 321 KB)](media/video-03-scenes.mp4)
+[Download the mp4 (0:20, 321 KB)](media/video-03-scenes.mp4)
 
 ## Statistics and the Catalog tab
 
@@ -115,9 +115,9 @@ A caveat on the recording: the Cameras and Top images tabs here are showing my d
 fixture data, which is why you see gradient and noise thumbnails. Only the Catalog tab
 is real, from a 9,453-photo network catalog.
 
-[![Statistics](media/poster-04.png)](media/video-04-statistics.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-04-statistics.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-04.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:36, 705 KB)](media/video-04-statistics.mp4)
+[Download the mp4 (0:36, 705 KB)](media/video-04-statistics.mp4)
 
 ## People
 
@@ -140,15 +140,15 @@ need checking before anything ships. The closed-eyes detection is experimental a
 
 **Scanning**
 
-[![People scan](media/poster-05.png)](media/video-05-people-scan.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-05-people-scan.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-05.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:40, 190 KB)](media/video-05-people-scan.mp4)
+[Download the mp4 (0:40, 190 KB)](media/video-05-people-scan.mp4)
 
 **Naming a group**
 
-[![People naming](media/poster-06.png)](media/video-06-people-naming.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-06-people-naming.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-06.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:26, 146 KB)](media/video-06-people-naming.mp4)
+[Download the mp4 (0:26, 146 KB)](media/video-06-people-naming.mp4)
 
 Unnamed groups after the scan:
 
@@ -181,9 +181,9 @@ overloaded it tries the next. Nothing is written to XMP.
 I haven't evaluated the quality of the critiques in any systematic way. That's Gemini's
 doing, not mine.
 
-[![Gemini critique](media/poster-07.png)](media/video-07-gemini-critique.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-07-gemini-critique.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-07.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:40, 745 KB)](media/video-07-gemini-critique.mp4)
+[Download the mp4 (0:40, 745 KB)](media/video-07-gemini-critique.mp4)
 
 ![A critique with numbered regions](media/image-06-gemini-critique.png)
 
@@ -200,9 +200,9 @@ run queries; it hands back filter values and Find applies them locally. Same key
 switch as the critique. In the recording that sentence narrows 250 photos to 6. Longer
 questions sometimes only map partly, and the line underneath tells you when.
 
-[![Gemini search](media/poster-08.png)](media/video-08-gemini-search.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-08-gemini-search.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-08.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:20, 323 KB)](media/video-08-gemini-search.mp4)
+[Download the mp4 (0:20, 323 KB)](media/video-08-gemini-search.mp4)
 
 ![The sentence turned into a Find filter](media/image-07-gemini-search.png)
 
@@ -220,9 +220,9 @@ touched, and the ones the analysis added can be removed again. The tradeoffs: En
 only, and there's no per-keyword confidence, so you can't accept or reject them one at a
 time. They're applied and removable.
 
-[![Auto keywords](media/poster-09.png)](media/video-09-auto-tags.mp4)
+<video src="https://github.com/ssarangi/immage/raw/main/showcase/media/video-09-auto-tags.mp4" poster="https://github.com/ssarangi/immage/raw/main/showcase/media/poster-09.png" controls muted playsinline width="100%"></video>
 
-[Watch it (0:26, 433 KB)](media/video-09-auto-tags.mp4)
+[Download the mp4 (0:26, 433 KB)](media/video-09-auto-tags.mp4)
 
 ![Auto-keywords and the thumbnail hover card](media/image-08-auto-tags-hover-card.png)
 
