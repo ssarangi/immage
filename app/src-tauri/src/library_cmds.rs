@@ -791,6 +791,7 @@ fn mutation_metadata_snapshot(
     if asset.path != path { return Ok(None) }
     Ok(Some(crate::catalog_index::PendingAnalysis {
         variant_id: variant.id,
+        cursor: crate::catalog_index::AnalysisCursor::START,
         asset_id: asset.id,
         path: asset.path,
         copy_key: variant.copy_key,
@@ -3021,7 +3022,7 @@ mod tests {
         assert!(index.metadata(variant.id).unwrap().is_none());
         assert_eq!(variant.capture_time_raw, None);
         assert_eq!(variant.capture_time_ns, None);
-        let pending = index.pending_analyses(0, 8).unwrap().remove(0);
+        let pending = index.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert!(pending.needs_metadata && pending.needs_edited);
 
         index.store_metadata(variant.id, "{}").unwrap();

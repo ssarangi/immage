@@ -198,12 +198,12 @@ pub(crate) mod tests {
         }));
         std::thread::sleep(Duration::from_millis(40));
         // Still busy: discovery must not have written variants yet.
-        assert_eq!(cache.pending_analyses(0, 10).unwrap().len(), 0);
+        assert_eq!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 10).unwrap().len(), 0);
         quiet.store(true, Ordering::Release);
         let (tx, rx) = std::sync::mpsc::channel();
         assert!(queue.submit("done".into(), move |_| tx.send(()).unwrap()));
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(cache.pending_analyses(0, 10).unwrap().len(), 1);
+        assert_eq!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 10).unwrap().len(), 1);
     }
 
     /// An indexed folder with `files`, as a scan leaves it.
@@ -238,7 +238,7 @@ pub(crate) mod tests {
     fn every_version_in_every_folder_is_offered_once() {
         let (_d, photos, db, cache) = rig(&["a.jpg", "a.jpg.xmp", "a_01.jpg.xmp", "2026/b.orf", "notes.txt", ".hidden.jpg"]);
         run_all(&cache);
-        assert_eq!(cache.pending_analyses(0, 9).unwrap().len(), 3);
+        assert_eq!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 9).unwrap().len(), 3);
         assert_eq!(keys(&cache, &photos.join("a.jpg")), ["", "version:1"]);
         assert_eq!(keys(&cache, &photos.join("2026/b.orf")), [""]);
         let before = db.revision();
@@ -268,10 +268,10 @@ pub(crate) mod tests {
         let (_d, photos, db, cache) = rig(&["a.jpg", "Private/b.jpg"]);
         cache.set_excluded(vec![photos.join("Private")]);
         run_all(&cache);
-        assert_eq!(cache.pending_analyses(0, 9).unwrap().len(), 1);
+        assert_eq!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 9).unwrap().len(), 1);
         crate::catalog_sources::remove_source(&db, 1).unwrap();
         run_all(&cache);
-        assert!(cache.pending_analyses(0, 9).unwrap().is_empty());
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 9).unwrap().is_empty());
     }
 
     #[test]
@@ -292,7 +292,7 @@ pub(crate) mod tests {
         queue.cancel();
         go_tx.send(()).unwrap();
         out.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
-        assert!(cache.pending_analyses(0, 9).unwrap().is_empty());
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 9).unwrap().is_empty());
     }
 
     #[cfg(unix)]

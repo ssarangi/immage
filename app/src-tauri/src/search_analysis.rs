@@ -6,7 +6,7 @@ use crate::{
     clip_providers::{ActiveProviders, ClipProvider, ProbeCache},
     engine::Tagged,
     frame_output::FrameOutput,
-    catalog_index::{PendingAnalysis, CatalogIndex},
+    catalog_index::{AnalysisCursor, PendingAnalysis, CatalogIndex},
 };
 use serde_json::json;
 use std::{
@@ -212,7 +212,10 @@ struct Service {
     engine: Tagged,
     output: Arc<FrameOutput>,
     runtime: PathBuf,
-    after: AtomicI64,
+    // where the newest-first walk stands; a leaf lock, held only to read or set it
+    after: Mutex<AnalysisCursor>,
+    // the highest variant id the walk has started from: new photos restart it at the top
+    newest_seen: AtomicI64,
     stop: Arc<AtomicBool>,
     progress: Arc<Progress>,
 }
@@ -265,7 +268,8 @@ pub fn start(
             engine,
             output,
             runtime,
-            after: AtomicI64::new(0),
+            after: Mutex::new(AnalysisCursor::START),
+            newest_seen: AtomicI64::new(0),
             stop: stop.clone(),
             progress: progress.clone(),
         });
@@ -375,7 +379,21 @@ impl Service {
         if job.cancelled() {
             return Ok(());
         }
-        let mut after = self.after.load(Ordering::Acquire);
+        let mut after = *self.after.lock().unwrap_or_else(|e| e.into_inner());
+        // photos added since the walk started are likely the newest: go back to the top for them
+        let newest = self.cache.last_variant_id()?;
+        if newest > self.newest_seen.load(Ordering::Acquire) {
+            after = AnalysisCursor::START;
+            if job
+                .commit(|| {
+                    self.newest_seen.store(newest, Ordering::Release);
+                    *self.after.lock().unwrap_or_else(|e| e.into_inner()) = after;
+                })
+                .is_none()
+            {
+                return Ok(());
+            }
+        }
         let selection = library_selection(&self.runtime);
         let active_providers = self.active_providers();
         let quiet = self.engine.quiet_for();
@@ -390,9 +408,9 @@ impl Service {
                 return Ok(());
             }
             let rows = self.cache.pending_analyses(after, 32)?;
-            after = rows.last().map_or(0, |r| r.variant_id);
+            after = rows.last().map_or(AnalysisCursor::START, |r| r.cursor);
             if job
-                .commit(|| self.after.store(after, Ordering::Release))
+                .commit(|| *self.after.lock().unwrap_or_else(|e| e.into_inner()) = after)
                 .is_none()
                 || rows.is_empty()
             {
@@ -1047,7 +1065,7 @@ mod tests {
         let stop = AtomicBool::new(false);
         let local_only = ActiveProviders::default();
         assert_eq!(count_backlog(&cache, &config, &local_only, &stop, &Progress::new(), 8), Some(1));
-        let row = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         cache
             .put_analysis(
                 row.variant_id,
@@ -1066,7 +1084,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache = CatalogIndex::open(&dir.path().join("cache.sqlite")).unwrap();
         let v = cache.upsert_variant("/photos/a.jpg", "", "source", "edit", None, None, None).unwrap();
-        let row = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert!(row.needs_metadata && row.needs_edited);
         let config = json!({"folders":["/photos"]});
         let stop = AtomicBool::new(false);
@@ -1090,7 +1108,7 @@ mod tests {
 
         cache.put_analysis(v.id, "edited", &row.edited, crate::local_search::ANALYSIS_VERSION,
                            crate::local_search::MODEL_VERSION, &[0u8; 4]).unwrap();
-        let mut remaining = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let mut remaining = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert!(!remaining.needs_edited);
         suppress_incomplete_metadata(&progress, &mut remaining);
         assert!(!remaining.needs_metadata && !remaining.needs_edited);
@@ -1118,19 +1136,19 @@ mod tests {
         let cache = CatalogIndex::open(&dir.path().join("cache.sqlite")).unwrap();
         let v = cache.upsert_variant(&path, "", &original, &edited, None, None, None).unwrap();
         cache.store_metadata(v.id, "{}").unwrap();
-        let stale = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let stale = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         cache.invalidate_edited(&path, "").unwrap();
         assert!(!cache.finish_incomplete_metadata(&stale, &edited).unwrap(),
                 "a reply from before invalidation cannot publish");
 
-        let invalid = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let invalid = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert!(invalid.edited.starts_with("invalid:"));
         assert!(invalid.needs_metadata && invalid.needs_edited);
         let progress = Progress::new();
         assert!(record_incomplete_metadata(&cache, &progress, &invalid, &original, &edited).unwrap());
         assert_eq!(cache.metadata(v.id).unwrap(), None, "partial JSON is not published");
 
-        let mut offered = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let mut offered = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert_eq!(offered.edited, edited, "the real fingerprint replaces the placeholder");
         suppress_incomplete_metadata(&progress, &mut offered);
         assert!(!offered.needs_metadata && offered.needs_edited);
@@ -1145,7 +1163,7 @@ mod tests {
 
         cache.put_analysis(v.id, "edited", &edited, crate::local_search::ANALYSIS_VERSION,
                            crate::local_search::MODEL_VERSION, &[0u8; 4]).unwrap();
-        let mut remaining = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let mut remaining = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         suppress_incomplete_metadata(&progress, &mut remaining);
         assert!(!remaining.needs_metadata && !remaining.needs_edited);
         assert_eq!(count_backlog(&cache, &config, &local, &stop, &progress, 8), Some(0),
@@ -1169,7 +1187,7 @@ mod tests {
         let progress = Progress::new();
         progress.mark_incomplete(variant.id, &original, &edited);
         cache.invalidate_edited(&path, "").unwrap();
-        let invalid = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let invalid = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert!(invalid.edited.starts_with("invalid:"));
         assert!(progress.incomplete_at(variant.id, &original, &edited),
                 "the early return's incomplete precondition holds");
@@ -1188,7 +1206,7 @@ mod tests {
         let restored = cache.variant(&path, "").unwrap().unwrap();
         assert_eq!(restored.edited_fingerprint, edited);
         assert_eq!(cache.metadata(variant.id).unwrap(), None);
-        let mut offered = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let mut offered = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert_eq!(offered.edited, edited);
         suppress_incomplete_metadata(&progress, &mut offered);
         assert!(!offered.needs_metadata && offered.needs_edited);
@@ -1201,7 +1219,7 @@ mod tests {
         assert_eq!(count_backlog(&cache, &config, &local, &stop, &progress, 8), Some(1));
         cache.put_analysis(variant.id, "edited", &edited, crate::local_search::ANALYSIS_VERSION,
                            crate::local_search::MODEL_VERSION, &[0u8; 4]).unwrap();
-        let mut remaining = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let mut remaining = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         suppress_incomplete_metadata(&progress, &mut remaining);
         assert_eq!(count_backlog(&cache, &config, &local, &stop, &progress, 8), Some(0),
                    "the repaired row leaves the backlog after CLIP is stored");
@@ -1357,10 +1375,10 @@ mod tests {
             crate::local_search::ANALYSIS_VERSION,
             crate::local_search::MODEL_VERSION,
         );
-        let row = cache.pending_analyses(0, 32).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().remove(0);
         assert!(cache.put_analysis_failure(&row, "original", av, mv).unwrap());
         assert!(cache.put_analysis_failure(&row, "edited", av, mv).unwrap());
-        assert!(cache.pending_analyses(0, 32).unwrap().is_empty());
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().is_empty());
         // a stale fingerprint is not recorded
         let mut stale = row.clone();
         stale.original = "other".into();
@@ -1369,7 +1387,7 @@ mod tests {
         cache
             .upsert_variant("/photos/a.dng", "", "source2", "edit2", None, None, None)
             .unwrap();
-        let rows = cache.pending_analyses(0, 32).unwrap();
+        let rows = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap();
         assert!(rows[0].needs_edited);
     }
 
@@ -1379,16 +1397,16 @@ mod tests {
         let cache = CatalogIndex::open(&dir.path().join("cache.sqlite")).unwrap();
         cache.upsert_variant("/photos/a.gif", "", "source", "edit", None, None, None).unwrap();
         let (av, mv) = (crate::local_search::ANALYSIS_VERSION, crate::local_search::MODEL_VERSION);
-        let row = cache.pending_analyses(0, 32).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().remove(0);
         // a failed render of the edit leaves the metadata to do
         assert!(cache.put_analysis_failure(&row, "edited", av, mv).unwrap());
-        assert!(cache.pending_analyses(0, 32).unwrap()[0].needs_metadata);
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap()[0].needs_metadata);
         assert!(cache.put_analysis_failure(&row, "original", av, mv).unwrap());
-        assert!(cache.pending_analyses(0, 32).unwrap().is_empty());
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().is_empty());
         assert!(cache.pending_analysis_paths(0, 32).unwrap().is_empty());
         // a new version of Immage may open it
         cache.set_render_failures(0, "0.0.1");
-        assert_eq!(cache.pending_analyses(0, 32).unwrap().len(), 1);
+        assert_eq!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().len(), 1);
     }
 
     #[test]
@@ -1403,16 +1421,16 @@ mod tests {
             crate::local_search::ANALYSIS_VERSION,
             crate::local_search::MODEL_VERSION,
         );
-        let row = cache.pending_analyses(0, 32).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().remove(0);
         assert!(cache.put_analysis_failure(&row, "original", av, mv).unwrap());
         assert!(cache.put_analysis_failure(&row, "edited", av, mv).unwrap());
-        assert!(cache.pending_analyses(0, 32).unwrap().is_empty());
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().is_empty());
         cache.set_render_failures(0, "0.0.1");
-        assert!(cache.pending_analyses(0, 32).unwrap()[0].needs_edited);
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap()[0].needs_edited);
         cache.set_render_failures(31 * 24 * 3600, env!("CARGO_PKG_VERSION"));
-        assert!(cache.pending_analyses(0, 32).unwrap()[0].needs_edited);
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap()[0].needs_edited);
         cache.set_render_failures(29 * 24 * 3600, env!("CARGO_PKG_VERSION"));
-        assert!(cache.pending_analyses(0, 32).unwrap().is_empty());
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().is_empty());
     }
 
     #[test]
@@ -1434,13 +1452,13 @@ mod tests {
             )
             .unwrap();
         assert!(cache
-            .pending_analyses(0, 32)
+            .pending_analyses(crate::catalog_index::AnalysisCursor::START, 32)
             .unwrap()
             .iter()
             .all(|r| r.needs_metadata));
         cache.store_metadata(a.id, "{}").unwrap();
         cache.store_metadata(b.id, "{}").unwrap();
-        let rows = cache.pending_analyses(0, 32).unwrap();
+        let rows = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap();
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|r| r.needs_edited));
         cache
@@ -1453,7 +1471,7 @@ mod tests {
                 &[0; 2048],
             )
             .unwrap();
-        assert!(cache.pending_analyses(0, 32).unwrap()[0].needs_edited);
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap()[0].needs_edited);
         cache
             .put_analysis(
                 a.id,
@@ -1464,10 +1482,10 @@ mod tests {
                 &[0; 2048],
             )
             .unwrap();
-        let rows = cache.pending_analyses(0, 32).unwrap();
+        let rows = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].variant_id, b.id);
-        assert!(cache.pending_analyses(b.id, 32).unwrap().is_empty());
+        assert!(cache.pending_analyses(rows[0].cursor, 32).unwrap().is_empty());
     }
     #[test]
     fn metadata_backfill_cannot_recreate_cleared_or_changed_rows() {
@@ -1476,12 +1494,12 @@ mod tests {
         let a = cache
             .upsert_variant("/photos/a.jpg", "", "source", "edit", None, None, None)
             .unwrap();
-        let row = cache.pending_analyses(0, 1).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 1).unwrap().remove(0);
         cache.invalidate_edited("/photos/a.jpg", "").unwrap();
         assert!(!cache
             .finish_analysis_metadata(&row, "fresh", "{}", (None, None, None))
             .unwrap());
-        let row = cache.pending_analyses(0, 1).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 1).unwrap().remove(0);
         assert!(cache
             .finish_analysis_metadata(&row, "fresh", "{}", (None, Some("raw"), None))
             .unwrap());
@@ -1508,6 +1526,7 @@ mod tests {
         .unwrap();
         let row = PendingAnalysis {
             variant_id: 1,
+            cursor: crate::catalog_index::AnalysisCursor::START,
             asset_id: 1,
             path: path.to_string_lossy().into_owned(),
             copy_key: String::new(),
@@ -1560,7 +1579,7 @@ mod tests {
                 None,
             )
             .unwrap();
-        let row = cache.pending_analyses(0, 1).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 1).unwrap().remove(0);
         assert_eq!(row.copy_key, copy_key);
 
         let bin = dir.path().join("fake-engine");
@@ -1629,7 +1648,8 @@ for line in sys.stdin:
             engine: engine.tagged(),
             output: Arc::new(FrameOutput::new(&runtime)),
             runtime,
-            after: AtomicI64::new(0),
+            after: Mutex::new(AnalysisCursor::START),
+            newest_seen: AtomicI64::new(0),
             stop: Arc::new(AtomicBool::new(false)),
             progress: Arc::new(Progress::new()),
         });
@@ -1643,7 +1663,7 @@ for line in sys.stdin:
             stx.send(scan_service.scan(&job)).unwrap();
         }));
         srx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
-        assert_eq!(service.after.load(Ordering::Acquire), 0);
+        assert_eq!(*service.after.lock().unwrap(), AnalysisCursor::START);
         while service.engine.quiet_for() < LOCAL_QUIET {
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -1671,7 +1691,7 @@ for line in sys.stdin:
             .upsert_variant(gif.to_str().unwrap(), "", &original_g, &edited_g, None, None, None)
             .unwrap();
         let pending = |cache: &CatalogIndex| {
-            cache.pending_analyses(0, 32).unwrap().into_iter().find(|r| r.variant_id == unopened.id)
+            cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 32).unwrap().into_iter().find(|r| r.variant_id == unopened.id)
         };
         let gif_row = pending(&cache).unwrap();
         let (gtx, grx) = mpsc::channel();
@@ -1760,7 +1780,7 @@ for line in sys.stdin:
         let vb = cache
             .upsert_variant(broken.to_str().unwrap(), "", &orig_b, &edit_b, None, None, None)
             .unwrap();
-        let rows = cache.pending_analyses(0, 8).unwrap();
+        let rows = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap();
         let row_c = rows.iter().find(|r| r.variant_id == vc.id).unwrap().clone();
         let row_b = rows.iter().find(|r| r.variant_id == vb.id).unwrap().clone();
 
@@ -1813,7 +1833,8 @@ for line in sys.stdin:
             engine: engine.tagged(),
             output: Arc::new(FrameOutput::new(&runtime)),
             runtime,
-            after: AtomicI64::new(0),
+            after: Mutex::new(AnalysisCursor::START),
+            newest_seen: AtomicI64::new(0),
             stop: Arc::new(AtomicBool::new(false)),
             progress: Arc::new(Progress::new()),
         });

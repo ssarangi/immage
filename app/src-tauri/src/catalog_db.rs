@@ -653,6 +653,7 @@ impl CatalogDb {
         let mut conn = Connection::open(path)?;
         configure(&conn)?;
         migrate(&mut conn, ladder, Some(path))?;
+        ensure_indexes(&conn)?;
         reconcile_on_open(&conn)?;
         let failure = Arc::new(Mutex::new((0, String::new())));
         let inbox = Arc::new(Inbox::new());
@@ -858,6 +859,21 @@ fn take_lock(_path: &Path) -> Result<Option<std::fs::File>, CatalogError> {
 /// Whatever was running when the last process died is not running now. A scan
 /// job keeps its checkpoint and becomes `interrupted`, which a new scan of the
 /// source resumes; a run that never finished is closed the same way.
+/// The capture time background analysis goes by, newest first: the one the
+/// header read found, else the file's time. `pending_analyses` orders by this
+/// same expression, so SQLite walks `photos_newest` instead of sorting.
+pub(crate) const NEWEST_KEY: &str = "IFNULL(p.taken_at, p.mtime_ns/1000000000)";
+
+/// Indexes that only speed up reads. Made here rather than in a `LADDER`
+/// step, so the schema version stays and an older Immage still opens the
+/// catalog; SQLite keeps an index current whichever version writes.
+fn ensure_indexes(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS photos_newest
+           ON photos(IFNULL(taken_at, mtime_ns/1000000000)) WHERE status='present';",
+    )
+}
+
 fn reconcile_on_open(conn: &Connection) -> rusqlite::Result<()> {
     let now = now_s();
     conn.execute(

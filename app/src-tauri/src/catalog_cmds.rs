@@ -2085,7 +2085,7 @@ mod tests {
         let cache = crate::catalog_index::CatalogIndex::from_catalog(db.clone(), Vec::new(), None);
         let cache = Arc::new(cache);
         crate::search_discovery::tests::run_all(&cache);
-        assert_eq!(cache.pending_analyses(0, 8).unwrap().len(), 2);
+        assert_eq!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().len(), 2);
     }
 
     #[test]
@@ -2098,7 +2098,7 @@ mod tests {
         cache.put_analysis(v.id, "original", "o", 1, "m", &[1]).unwrap();
         reset_for_rebuild(&db, None).unwrap();
         assert_eq!(cache.metadata(v.id).unwrap(), None);
-        assert!(cache.pending_analyses(0, 8).unwrap()[0].needs_metadata);
+        assert!(cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap()[0].needs_metadata);
         assert_eq!(cache.analysis(v.id, "original", 1, "m").unwrap(), Some(vec![1]));
     }
 }

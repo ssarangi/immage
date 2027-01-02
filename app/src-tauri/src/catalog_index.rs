@@ -40,21 +40,38 @@ pub struct Asset {
 // a failure of the 'edited' subject stops only that version's analysis; one of
 // the 'original' is a file the engine cannot open, and stops all work on it
 macro_rules! pending_analysis_from {
-    () => {
-        "FROM variants v JOIN photos p ON p.id=v.photo_id
+    ($cursor:literal) => {
+        concat!("FROM variants v JOIN photos p ON p.id=v.photo_id
           LEFT JOIN analyses e ON e.variant_id=v.id AND e.subject='edited' AND e.analysis_version=?3 AND e.model_version=?4
           LEFT JOIN render_failures fe ON fe.subject='edited' AND fe.owner_id=v.id AND fe.fingerprint=v.edited_fingerprint AND fe.analysis_version=?3 AND fe.model_version=?4 AND fe.app_version=?5 AND fe.failed_at>unixepoch()-?6
           LEFT JOIN render_failures fo ON fo.subject='original' AND fo.owner_id=p.id AND fo.fingerprint=p.original_fingerprint AND fo.analysis_version=?3 AND fo.model_version=?4 AND fo.app_version=?5 AND fo.failed_at>unixepoch()-?6
-          WHERE v.id>?1 AND p.status='present' AND p.media_kind != 'video'
+          WHERE ", $cursor, " AND p.status='present' AND p.media_kind != 'video'
             AND (CASE WHEN json_valid(v.metadata_json) THEN json_extract(v.metadata_json, '$.media_kind') END) IS NOT 'video'
             AND fo.owner_id IS NULL
-            AND (v.metadata_json IS NULL OR v.metadata_refresh OR (e.embedding IS NULL AND fe.owner_id IS NULL))"
+            AND (v.metadata_json IS NULL OR v.metadata_refresh OR (e.embedding IS NULL AND fe.owner_id IS NULL))")
     };
+}
+
+/// Where a newest-first walk of pending analyses stands: the capture-time key
+/// (`catalog_db::NEWEST_KEY`), photo id and variant id of the last row taken.
+/// The walk goes down from `START`; a row whose capture time changes during a
+/// pass may be met twice or not until the next pass, which starts at `START`
+/// again when a page comes back empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AnalysisCursor {
+    pub time: i64,
+    pub photo: i64,
+    pub variant: i64,
+}
+impl AnalysisCursor {
+    pub const START: Self = Self { time: i64::MAX, photo: i64::MAX, variant: i64::MAX };
 }
 
 #[derive(Clone)]
 pub struct PendingAnalysis {
     pub variant_id: i64,
+    /// The walk's place after this row (`pending_analyses`).
+    pub cursor: AnalysisCursor,
     pub asset_id: i64,
     pub path: String,
     pub copy_key: String,
@@ -1298,31 +1315,44 @@ impl CatalogIndex {
         })
     }
 
-    pub fn pending_analyses(&self, after: i64, limit: u32) -> Result<Vec<PendingAnalysis>, String> {
+    /// The highest variant id so far: it grows when discovery adds photos,
+    /// which a newest-first walk already past them would not meet until its
+    /// next pass (`search_analysis::Service::scan`).
+    pub fn last_variant_id(&self) -> Result<i64, String> {
+        let conn = self.db.read().map_err(|e| e.to_string())?;
+        conn.query_row("SELECT IFNULL(MAX(id), 0) FROM variants", [], |r| r.get(0)).map_err(|e| e.to_string())
+    }
+
+    /// The next pending analyses, newest capture first (`AnalysisCursor`).
+    pub fn pending_analyses(&self, after: AnalysisCursor, limit: u32) -> Result<Vec<PendingAnalysis>, String> {
         let conn = self.db.read().map_err(|e| e.to_string())?;
         let roots = root_map(&conn)?;
+        // the key is catalog_db::NEWEST_KEY, written out: photos_newest is on this expression
         let mut query = conn
             .prepare(concat!(
-                "SELECT v.id,v.photo_id,p.source_id,p.rel_path,v.copy_key,COALESCE(p.original_fingerprint,''),v.edited_fingerprint,e.embedding IS NULL AND fe.owner_id IS NULL,(v.metadata_json IS NULL OR v.metadata_refresh) ",
-                pending_analysis_from!(),
-                " ORDER BY v.id LIMIT ?2"
+                "SELECT v.id,v.photo_id,p.source_id,p.rel_path,v.copy_key,COALESCE(p.original_fingerprint,''),v.edited_fingerprint,e.embedding IS NULL AND fe.owner_id IS NULL,(v.metadata_json IS NULL OR v.metadata_refresh),IFNULL(p.taken_at, p.mtime_ns/1000000000) ",
+                pending_analysis_from!("(IFNULL(p.taken_at, p.mtime_ns/1000000000), p.id, v.id) < (?1, ?7, ?8)"),
+                " ORDER BY IFNULL(p.taken_at, p.mtime_ns/1000000000) DESC, p.id DESC, v.id DESC LIMIT ?2"
             ))
             .map_err(|e| e.to_string())?;
         let rows = query
             .query_map(
                 params![
-                    after,
+                    after.time,
                     limit.min(64),
                     crate::local_search::ANALYSIS_VERSION,
                     crate::local_search::MODEL_VERSION,
                     APP_VERSION,
-                    RENDER_FAILURE_RETRY.as_secs() as i64
+                    RENDER_FAILURE_RETRY.as_secs() as i64,
+                    after.photo,
+                    after.variant
                 ],
                 |r| {
                     let sid: i64 = r.get(2)?;
                     let rel: String = r.get(3)?;
                     Ok(PendingAnalysis {
                         variant_id: r.get(0)?,
+                        cursor: AnalysisCursor { time: r.get(9)?, photo: r.get(1)?, variant: r.get(0)? },
                         asset_id: r.get(1)?,
                         path: photo_abs_path(&roots, sid, &rel),
                         copy_key: r.get(4)?,
@@ -1343,7 +1373,7 @@ impl CatalogIndex {
         let mut query = conn
             .prepare(concat!(
                 "SELECT v.id,v.photo_id,p.source_id,p.rel_path,v.copy_key,COALESCE(p.original_fingerprint,''),v.edited_fingerprint,e.embedding IS NULL AND fe.owner_id IS NULL,(v.metadata_json IS NULL OR v.metadata_refresh) ",
-                pending_analysis_from!(),
+                pending_analysis_from!("v.id>?1"),
                 " ORDER BY v.id LIMIT ?2"
             ))
             .map_err(|e| e.to_string())?;
@@ -1362,6 +1392,7 @@ impl CatalogIndex {
                     let rel: String = r.get(3)?;
                     Ok(PendingAnalysis {
                         variant_id: r.get(0)?,
+                        cursor: AnalysisCursor::START,
                         asset_id: r.get(1)?,
                         path: photo_abs_path(&roots, sid, &rel),
                         copy_key: r.get(4)?,
@@ -1850,6 +1881,39 @@ mod tests {
     }
 
     #[test]
+    fn pending_analyses_go_newest_first_by_the_photo_capture_time() {
+        let c = cache();
+        let mut ids = std::collections::HashMap::new();
+        for name in ["old", "new", "untimed", "copy"] {
+            let (path, key) = if name == "copy" { ("/p/new.jpg".to_string(), "1") } else { (format!("/p/{name}.jpg"), "") };
+            ids.insert(name, c.upsert_variant(&path, key, "raw", "edit", None, None, None).unwrap().id);
+        }
+        // the header's time where it has one, else the file's (mtime_ns)
+        c.db.exec(|conn| {
+            conn.execute_batch(
+                "UPDATE photos SET taken_at=100 WHERE rel_path LIKE '%old.jpg';
+                 UPDATE photos SET taken_at=300 WHERE rel_path LIKE '%new.jpg';
+                 UPDATE photos SET taken_at=NULL, mtime_ns=200000000000 WHERE rel_path LIKE '%untimed.jpg';",
+            )
+            .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        // one at a time, the cursor carrying the walk: both versions of the
+        // newest photo, then the one timed by its file, then the oldest
+        let mut seen = Vec::new();
+        let mut after = AnalysisCursor::START;
+        loop {
+            let page = c.pending_analyses(after, 1).unwrap();
+            let Some(row) = page.first() else { break };
+            seen.push(row.variant_id);
+            after = row.cursor;
+        }
+        let mut newest = vec![ids["new"], ids["copy"]];
+        newest.sort_unstable_by(|a, b| b.cmp(a));
+        assert_eq!(seen, [newest[0], newest[1], ids["untimed"], ids["old"]]);
+    }
+
+    #[test]
     fn upsert_variant_and_embeddings_round_trip() {
         let c = cache();
         let v0 = c.upsert_variant("/photos/a.jpg", "", "orig-1", "edit-1", Some(10), Some("2026:01:01 00:00:00"), Some(0)).unwrap();
@@ -2068,7 +2132,7 @@ mod tests {
         cache.store_metadata(variant.id, "{\"rating\":4}").unwrap();
         assert_eq!(cache.path_metadata(&path).unwrap().len(), 1);
 
-        let row = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert!(cache.finish_incomplete_metadata(&row, "edit-1").unwrap());
         assert_eq!(cache.metadata(variant.id).unwrap().as_deref(), Some("{\"rating\":4}"),
                    "the same file state keeps its last-good values");
@@ -2077,7 +2141,7 @@ mod tests {
         assert_eq!(same.capture_time_raw.as_deref(), Some("time1"));
         assert_eq!(same.timezone_offset_seconds, Some(60));
 
-        let row = cache.pending_analyses(0, 8).unwrap().remove(0);
+        let row = cache.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().remove(0);
         assert!(cache.finish_incomplete_metadata(&row, "edit-2").unwrap());
         assert_eq!(cache.metadata(variant.id).unwrap(), None,
                    "a changed sidecar cannot inherit the old JSON");
@@ -2393,7 +2457,7 @@ mod tests {
         assert_eq!((n.assets, n.variants, n.metadata, n.analyses), (1, 1, 1, 0));
         assert_eq!(c.variant("/p/a.jpg", "").unwrap().unwrap().id, v.id);
         // the photo is waiting to be analyzed again
-        assert!(c.pending_analyses(0, 8).unwrap()[0].needs_edited);
+        assert!(c.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap()[0].needs_edited);
     }
 
     #[test]
@@ -2463,16 +2527,16 @@ mod tests {
     fn a_failed_photo_is_tried_again_by_a_new_version_or_after_a_month() {
         let c = cache();
         c.upsert_variant("/p/a.jpg", "", "o", "e", None, None, None).unwrap();
-        let row = c.pending_analyses(0, 1).unwrap().remove(0);
+        let row = c.pending_analyses(crate::catalog_index::AnalysisCursor::START, 1).unwrap().remove(0);
         assert!(c.finish_analysis_metadata(&row, "e", "{}", (None, None, None)).unwrap());
         let (version, model) = (crate::local_search::ANALYSIS_VERSION, crate::local_search::MODEL_VERSION);
         assert!(c.put_analysis_failure(&row, "edited", version, model).unwrap());
-        assert!(c.pending_analyses(0, 1).unwrap().is_empty());
+        assert!(c.pending_analyses(crate::catalog_index::AnalysisCursor::START, 1).unwrap().is_empty());
         assert!(c.pending_analysis_paths(0, 1).unwrap().is_empty());
         c.set_render_failures(0, "0.0.1");
-        assert_eq!(c.pending_analyses(0, 1).unwrap().len(), 1);
+        assert_eq!(c.pending_analyses(crate::catalog_index::AnalysisCursor::START, 1).unwrap().len(), 1);
         c.set_render_failures(31 * 24 * 3600, APP_VERSION);
-        assert_eq!(c.pending_analyses(0, 1).unwrap().len(), 1);
+        assert_eq!(c.pending_analyses(crate::catalog_index::AnalysisCursor::START, 1).unwrap().len(), 1);
         // a failure of a picture that has changed since is not stored
         c.upsert_variant("/p/a.jpg", "", "o", "e2", None, None, None).unwrap();
         assert!(!c.put_analysis_failure(&row, "edited", version, model).unwrap());
@@ -2554,7 +2618,7 @@ mod tests {
     fn finish_analysis_metadata_guards_stale_fingerprints_and_existing_metadata() {
         let c = cache();
         let v = c.upsert_variant("/p/a.jpg", "", "orig-1", "edit-1", None, None, None).unwrap();
-        let row = c.pending_analyses(0, 1).unwrap().remove(0);
+        let row = c.pending_analyses(crate::catalog_index::AnalysisCursor::START, 1).unwrap().remove(0);
 
         assert!(c
             .finish_analysis_metadata(&row, "edit-1", r#"{"camera":"OM-1"}"#, (Some(42), Some("2026:01:01 00:00:00"), Some(3600)))
@@ -2591,7 +2655,7 @@ mod tests {
         assert_eq!(c.photo_embedding("/p/a.jpg", "orig").unwrap().unwrap()[0], 1.0);
         assert!(c.photo_embedding("/p/a.jpg", "other").unwrap().is_none(), "another file");
         // a metadata read that finds another edit drops the vector of the old one
-        let row = c.pending_analyses(0, 8).unwrap().into_iter().find(|r| r.variant_id == v.id).unwrap();
+        let row = c.pending_analyses(crate::catalog_index::AnalysisCursor::START, 8).unwrap().into_iter().find(|r| r.variant_id == v.id).unwrap();
         assert!(c.finish_analysis_metadata(&row, "edit-2", "{}", (None, None, None)).unwrap());
         assert!(c.photo_embedding("/p/a.jpg", "orig").unwrap().is_none(), "the edit changed");
         c.put_analysis(v.id, "original", "orig", A, M, &raw).unwrap();
